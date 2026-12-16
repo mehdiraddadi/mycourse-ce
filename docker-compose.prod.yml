@@ -42,7 +42,6 @@ services:
       - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN:?Renseigne DOMAIN dans .env}
-      ACME_PROFILE: ${ACME_PROFILE:-classic}
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
