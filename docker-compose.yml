@@ -1,0 +1,42 @@
+# Premier Envol en local avec Docker : site + API (app) et base MariaDB (db), sans HTTPS.
+# Lancement : docker compose up -d --build   (ou : npm run docker)
+# Le serveur IONOS utilise docker-compose.prod.yml (voir README-DOCKER.md).
+# Adresse : http://localhost:8080  (tablette sur le même Wi-Fi : http://IP_DE_L_ORDINATEUR:8080)
+name: premier-envol-local
+
+services:
+  app:
+    build: .
+    image: premier-envol:local
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    environment:
+      DB_HOST: db
+      DB_NAME: pe
+      DB_USER: pe
+      DB_PASSWORD: pepass
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SIGNUP_OPEN: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: pe
+      MARIADB_USER: pe
+      MARIADB_PASSWORD: pepass
+      MARIADB_ROOT_PASSWORD: premier-envol-root
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:

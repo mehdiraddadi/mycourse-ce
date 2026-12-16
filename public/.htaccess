@@ -1,0 +1,13 @@
+# Toujours en HTTPS (nécessaire pour installer l'appli sur la tablette).
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# La page d'accueil n'est jamais gardée en cache : la tablette voit toujours la dernière version.
+<FilesMatch "\.(html|webmanifest)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+# Les fichiers de assets/ changent de nom à chaque version : on peut les garder longtemps.
+<FilesMatch "\.(js|css)$">
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</FilesMatch>

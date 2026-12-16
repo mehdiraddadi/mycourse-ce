@@ -1,0 +1,11 @@
+node_modules
+dist
+images
+.idea
+.git
+.env
+.env.*
+server/vendor
+server/api/config.php
+server/config.ionos.php
+*.md

@@ -1,0 +1,402 @@
+<?php
+// Création d'une semaine à partir des photos des fiches de classe, avec Claude.
+declare(strict_types=1);
+
+use Anthropic\Beta\Messages\BetaRawContentBlockDeltaEvent;
+use Anthropic\Beta\Messages\BetaRawContentBlockStartEvent;
+use Anthropic\Beta\Messages\BetaRawMessageDeltaEvent;
+use Anthropic\Beta\Messages\BetaTextDelta;
+use Anthropic\Client;
+use Anthropic\Core\Exceptions\APIConnectionException;
+use Anthropic\Core\Exceptions\APIStatusException;
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\BadRequestException;
+use Anthropic\Core\Exceptions\OverloadedException;
+use Anthropic\Core\Exceptions\RateLimitException;
+
+const WEEK_MODEL = 'claude-opus-5-5';
+const MAX_PHOTOS = 20;
+const MAX_PHOTO_BYTES = 5_000_000;
+
+const SUBJECTS = ['fr', 'maths', 'monde', 'anglais', 'autre'];
+const GENERATORS = [
+    'number_blocks' => 'Lire un nombre représenté en centaines/dizaines/unités (plaques, barres, cubes). max = plus grand nombre.',
+    'digit_value' => 'Trouver le chiffre des centaines, dizaines ou unités. max = plus grand nombre.',
+    'number_to_words' => 'Choisir l’écriture en lettres d’un nombre. max = plus grand nombre.',
+    'words_to_number' => 'Écrire en chiffres un nombre donné en lettres. max = plus grand nombre.',
+    'compare_numbers' => 'Comparer deux nombres avec <, >, =. max = plus grand nombre.',
+    'order_numbers' => 'Ranger 4 nombres dans l’ordre croissant ou décroissant. max = plus grand nombre.',
+    'add_9_19_29' => 'Ajouter 9, 19 ou 29 (stratégie +10/+20/+30 puis −1). max ignoré.',
+    'add_sub_hundreds' => 'Ajouter ou enlever un nombre entier de centaines (409 + 300). max ignoré.',
+    'complements' => 'Compléments à 10 et à la dizaine supérieure (42 + ? = 50). max ignoré.',
+    'near_doubles' => 'Presque doubles (6 + 7 = double de 6 + 1). max = plus grand nombre de départ.',
+    'add_two_numbers' => 'Addition de deux nombres. max = plus grand résultat.',
+    'sub_two_numbers' => 'Soustraction de deux nombres. max = plus grand nombre de départ.',
+    'doubles_halves' => 'Doubles et moitiés. max = plus grand nombre.',
+    'times_tables' => 'Tables de multiplication. tables = les tables travaillées (ex. [2, 5, 10]).',
+];
+
+// ---------------------------------------------------------------------------
+// Schéma JSON imposé à la réponse de Claude
+// ---------------------------------------------------------------------------
+
+function obj(array $properties): array
+{
+    return ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
+}
+
+function str_list(): array
+{
+    return ['type' => 'array', 'items' => ['type' => 'string']];
+}
+
+function week_schema(): array
+{
+    $str = ['type' => 'string'];
+    $int = ['type' => 'integer'];
+    $speakable = obj(['text' => $str, 'say' => $str]);
+
+    $block = ['anyOf' => [
+        obj(['t' => ['const' => 'say'], 'text' => $str, 'speech' => $str]),
+        obj(['t' => ['const' => 'big'], 'text' => $str]),
+        obj(['t' => ['const' => 'chips'], 'items' => ['type' => 'array', 'items' => $speakable], 'tone' => ['enum' => ['normal', 'warn']]]),
+        obj(['t' => ['const' => 'table'], 'head' => str_list(), 'rows' => ['type' => 'array', 'items' => str_list()]]),
+        obj(['t' => ['const' => 'blocks'], 'c' => $int, 'd' => $int, 'u' => $int, 'caption' => $str]),
+        obj(['t' => ['const' => 'jump'], 'start' => $int, 'steps' => ['type' => 'array', 'items' => $int]]),
+        obj(['t' => ['const' => 'story'], 'title' => $str, 'sentences' => str_list()]),
+    ]];
+
+    $item = ['anyOf' => [
+        obj(['type' => ['const' => 'choice'], 'prompt' => $str, 'listen' => $str, 'show' => $str, 'useStory' => ['type' => 'boolean'], 'options' => str_list(), 'answer' => $str, 'explain' => $str]),
+        obj(['type' => ['const' => 'fill'], 'word' => $str, 'before' => $str, 'after' => $str, 'options' => str_list(), 'answer' => $str, 'explain' => $str]),
+        obj(['type' => ['const' => 'dictee'], 'text' => $str, 'sentence' => ['type' => 'boolean']]),
+        obj(['type' => ['const' => 'sort'], 'prompt' => $str, 'columns' => ['type' => 'array', 'items' => obj(['id' => $str, 'label' => $str])], 'chips' => ['type' => 'array', 'items' => obj(['text' => $str, 'col' => $str])]]),
+        obj(['type' => ['const' => 'number'], 'prompt' => $str, 'show' => $str, 'answer' => $int, 'explain' => $str]),
+    ]];
+
+    $skill = ['anyOf' => [
+        obj(['id' => $str, 'chapterId' => $str, 'subject' => ['enum' => SUBJECTS], 'label' => $str, 'source' => ['const' => 'bank'], 'items' => ['type' => 'array', 'items' => $item]]),
+        obj(['id' => $str, 'chapterId' => $str, 'subject' => ['enum' => SUBJECTS], 'label' => $str, 'source' => ['const' => 'generator'],
+            'generator' => obj(['name' => ['enum' => array_keys(GENERATORS)], 'max' => $int, 'tables' => ['type' => 'array', 'items' => $int]])]),
+    ]];
+
+    return obj([
+        'summary' => $str,
+        'chapters' => ['type' => 'array', 'items' => obj([
+            'id' => $str,
+            'subject' => ['enum' => SUBJECTS],
+            'emoji' => $str,
+            'title' => $str,
+            'pages' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => $block]],
+        ])],
+        'skills' => ['type' => 'array', 'items' => $skill],
+    ]);
+}
+
+function week_system_prompt(): string
+{
+    $generators = implode("\n", array_map(fn ($k, $v) => "- $k : $v", array_keys(GENERATORS), GENERATORS));
+    return <<<PROMPT
+Tu prépares la semaine de révision d’un élève de CE1 (7 ans) dans l’appli « Premier Envol ».
+Le parent t’envoie les photos des fiches de la semaine (leçons, mémos de mots, dictées, fiches de maths).
+Chaque fin de semaine, l’élève a une évaluation en classe : l’appli doit l’y préparer.
+
+L’enfant lit encore lentement : tout est lu à voix haute par la synthèse vocale du navigateur, en français.
+
+Ce que tu produis :
+
+1. « summary » : 2 à 4 phrases pour le parent. Ce que tu as trouvé sur les fiches, et les photos illisibles s’il y en a.
+
+2. « chapters » : une leçon par fiche ou notion importante (en général 3 à 6). Chaque leçon a 2 à 5 pages courtes.
+   Une page = quelques blocs :
+   - say : une phrase d’explication courte (« text » affiché). « speech » = la même phrase écrite pour être bien prononcée
+     par la voix (pas de symboles comme [b], <, →, « », pas d’abréviations ; écris « le son b », « plus grand que »).
+   - big : un mot, un nombre ou un calcul affiché en grand (ex. « 246 », « 17 + 9 = 26 »).
+   - chips : des étiquettes que l’enfant touche pour les entendre (mots de la dictée, syllabes, exemples).
+     « say » = prononciation si elle diffère du texte (ex. syllabe « be » → « beu »), sinon le même texte. tone « warn » pour un piège.
+   - table : un petit tableau (mémo des mots : colonnes et mots de la fiche).
+   - blocks : un nombre en plaques (c centaines), barres (d dizaines) et cubes (u unités), c ≤ 9, d ≤ 9, u ≤ 9.
+   - jump : une droite avec des sauts, ex. start 36, steps [20, -1] pour 36 + 19.
+   - story : le texte de la dictée ou de lecture, une phrase par élément, recopié exactement.
+   Les « id » sont courts, en minuscules avec des tirets, et uniques.
+
+3. « skills » : les compétences à entraîner (8 à 14), chacune reliée à une leçon (« chapterId »).
+   - source « bank » : 6 à 10 questions variées et différentes. Types :
+     · choice : 3 propositions (« options »), une seule juste (« answer » = exactement une des options).
+       « listen » = mot à faire écouter (ex. « Écoute le mot. Touche le mot bien écrit. »), sinon "".
+       « show » = nombre ou mot à afficher en grand, sinon "". « useStory » = true pour une question de compréhension
+       sur le texte (story) de la même leçon.
+     · fill : mot à compléter : « before » + réponse + « after » = « word ». 2 ou 3 « options » courtes (lettres, sons).
+     · dictee : un mot (avec son déterminant s’il en a un sur la fiche) ou une phrase courte (« sentence » = true),
+       pris sur la fiche, avec l’orthographe exacte.
+     · sort : 2 ou 3 colonnes et 6 étiquettes à ranger, chaque « col » = un « id » de colonne.
+     · number : petit problème ou question à réponse entière (« answer »), « show » = calcul ou nombre affiché ("" sinon).
+     « explain » : une phrase pour expliquer la bonne réponse après une erreur ("" si inutile).
+   - source « generator » : pour le calcul et la numération, l’appli fabrique des questions toujours nouvelles.
+     Utilise un générateur dès que la notion correspond :
+$generators
+     « tables » vaut [] sauf pour times_tables.
+
+Règles importantes :
+- Reste fidèle aux fiches : mêmes mots, même texte de dictée, mêmes méthodes de calcul, même vocabulaire que la maîtresse.
+  N’invente pas de notions qui ne sont pas sur les fiches (tu peux ajouter des révisions proches si une fiche y fait référence).
+- Prévois toujours au moins une compétence « écrire les mots de la dictée » (dictee) si une dictée est sur les fiches,
+  et une compétence avec les phrases du texte (dictee, sentence = true).
+- Les distracteurs sont plausibles pour un CE1 (erreurs de son, de lettre muette, de doublement), jamais absurdes.
+- Phrases courtes, vocabulaire simple, tutoiement, ton encourageant.
+- Vérifie chaque réponse : elle doit être juste et unique.
+PROMPT;
+}
+
+// ---------------------------------------------------------------------------
+// Appel à Claude
+// ---------------------------------------------------------------------------
+
+/** @param list<array{mediaType: string, data: string}> $photos */
+function generate_week(array $photos, string $evaluationLabel, string $notes): array
+{
+    $apiKey = config()['anthropic_api_key'] ?? '';
+    if ($apiKey === '') fail(503, 'La création par IA n’est pas encore configurée (clé API manquante).');
+
+    $content = [];
+    foreach ($photos as $i => $photo) {
+        $content[] = ['type' => 'text', 'text' => 'Photo ' . ($i + 1) . ' :'];
+        $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => $photo['mediaType'], 'data' => $photo['data']]];
+    }
+    $request = "Voici les fiches de la semaine. L’évaluation est prévue le $evaluationLabel.";
+    if ($notes !== '') $request .= "\nPrécisions du parent : $notes";
+    $content[] = ['type' => 'text', 'text' => $request . "\nPrépare la semaine."];
+
+    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', [
+        'bad_request' => 'Les photos n’ont pas pu être lues. Essaie avec moins de photos, bien nettes.',
+        'refusal' => 'L’IA n’a pas pu traiter ces photos. Essaie avec d’autres photos.',
+        'max_tokens' => 'Trop de fiches d’un coup : essaie avec moins de photos.',
+    ]);
+    return clean_week($week);
+}
+
+// ---------------------------------------------------------------------------
+// Appel à Claude avec une réponse JSON imposée (semaines, cours, examens).
+// ---------------------------------------------------------------------------
+
+function claude_json(string $system, array $content, array $schema, string $effort = 'high', array $errors = []): array
+{
+    $apiKey = config()['anthropic_api_key'] ?? '';
+    if ($apiKey === '') fail(503, 'La création par IA n’est pas encore configurée (clé API manquante).');
+
+    // anthropic_base_url ne sert qu'aux tests (faux serveur) ; laisser vide en temps normal.
+    $client = new Client(apiKey: $apiKey, baseUrl: (config()['anthropic_base_url'] ?? '') ?: null);
+    $text = '';
+    $stopReason = null;
+    try {
+        $stream = $client->beta->messages->createStream(
+            model: WEEK_MODEL,
+            maxTokens: 64000,
+            system: $system,
+            messages: [['role' => 'user', 'content' => $content]],
+            thinking: ['type' => 'adaptive'],
+            outputConfig: ['effort' => $effort, 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
+            requestOptions: ['timeout' => 600.0],
+        );
+        foreach ($stream as $event) {
+            if ($event instanceof BetaRawContentBlockStartEvent && $event->contentBlock->type === 'fallback') {
+                $text = ''; // un autre modèle reprend la réponse depuis le début
+            } elseif ($event instanceof BetaRawContentBlockDeltaEvent && $event->delta instanceof BetaTextDelta) {
+                $text .= $event->delta->text;
+            } elseif ($event instanceof BetaRawMessageDeltaEvent && $event->delta->stopReason !== null) {
+                $stopReason = $event->delta->stopReason;
+            }
+        }
+    } catch (AuthenticationException) {
+        fail(503, 'La clé API Claude est refusée. Vérifie-la dans la configuration.');
+    } catch (RateLimitException | OverloadedException) {
+        fail(503, 'Le service d’IA est très demandé. Réessaie dans quelques minutes.');
+    } catch (BadRequestException $e) {
+        error_log('[premier-envol] requête refusée : ' . $e->getMessage());
+        fail(400, $errors['bad_request'] ?? 'Le service d’IA a refusé la demande. Réessaie.');
+    } catch (APIStatusException $e) {
+        error_log('[premier-envol] erreur API : ' . $e->getMessage());
+        fail(502, 'Le service d’IA a eu un problème. Réessaie dans un moment.');
+    } catch (APIConnectionException) {
+        fail(502, 'Impossible de joindre le service d’IA. Vérifie la connexion internet de l’ordinateur.');
+    }
+
+    if ($stopReason === 'refusal') fail(422, $errors['refusal'] ?? 'L’IA n’a pas pu préparer ce contenu. Réessaie.');
+    if ($stopReason === 'max_tokens') fail(422, $errors['max_tokens'] ?? 'La réponse de l’IA est trop longue. Réessaie.');
+    $data = json_decode($text, true);
+    if (!is_array($data)) {
+        error_log('[premier-envol] réponse illisible (' . $stopReason . ')');
+        fail(502, 'La réponse de l’IA est incomplète. Réessaie.');
+    }
+    return $data;
+}
+
+// ---------------------------------------------------------------------------
+// Vérification : on ne garde que des leçons et des questions utilisables.
+// ---------------------------------------------------------------------------
+
+function s(mixed $v, int $max = 400): string
+{
+    return is_string($v) ? mb_substr(trim($v), 0, $max) : '';
+}
+
+function str_array(mixed $v, int $maxItems = 40): array
+{
+    if (!is_array($v)) return [];
+    return array_values(array_filter(array_map(fn ($x) => s($x), array_slice($v, 0, $maxItems)), fn ($x) => $x !== ''));
+}
+
+function slug(mixed $v, string $fallback): string
+{
+    $id = preg_replace('/[^a-z0-9-]+/', '-', strtolower(s($v, 60)));
+    $id = trim((string) $id, '-');
+    return $id !== '' ? $id : $fallback;
+}
+
+function clean_block(mixed $b): ?array
+{
+    if (!is_array($b)) return null;
+    switch ($b['t'] ?? '') {
+        case 'say':
+            $text = s($b['text'] ?? '');
+            return $text === '' ? null : ['t' => 'say', 'text' => $text, 'speech' => s($b['speech'] ?? '') ?: $text];
+        case 'big':
+            $text = s($b['text'] ?? '', 60);
+            return $text === '' ? null : ['t' => 'big', 'text' => $text];
+        case 'chips':
+            $items = [];
+            foreach (array_slice(is_array($b['items'] ?? null) ? $b['items'] : [], 0, 30) as $it) {
+                $text = s($it['text'] ?? '', 80);
+                if ($text !== '') $items[] = ['text' => $text, 'say' => s($it['say'] ?? '', 80) ?: $text];
+            }
+            return $items ? ['t' => 'chips', 'items' => $items, 'tone' => ($b['tone'] ?? '') === 'warn' ? 'warn' : 'normal'] : null;
+        case 'table':
+            $head = str_array($b['head'] ?? [], 6);
+            $rows = [];
+            foreach (array_slice(is_array($b['rows'] ?? null) ? $b['rows'] : [], 0, 20) as $row) {
+                if (!is_array($row)) continue;
+                $cells = array_map(fn ($c) => s($c, 80), array_slice($row, 0, count($head)));
+                if (count($cells) === count($head) && implode('', $cells) !== '') $rows[] = $cells;
+            }
+            return $head && $rows ? ['t' => 'table', 'head' => $head, 'rows' => $rows] : null;
+        case 'blocks':
+            $c = (int) ($b['c'] ?? 0); $d = (int) ($b['d'] ?? 0); $u = (int) ($b['u'] ?? 0);
+            if ($c < 0 || $c > 9 || $d < 0 || $d > 20 || $u < 0 || $u > 20 || $c + $d + $u === 0) return null;
+            return ['t' => 'blocks', 'c' => $c, 'd' => $d, 'u' => $u, 'caption' => s($b['caption'] ?? '')];
+        case 'jump':
+            $steps = array_values(array_filter(array_map('intval', is_array($b['steps'] ?? null) ? array_slice($b['steps'], 0, 4) : []), fn ($x) => $x !== 0));
+            return $steps ? ['t' => 'jump', 'start' => (int) ($b['start'] ?? 0), 'steps' => $steps] : null;
+        case 'story':
+            $sentences = str_array($b['sentences'] ?? [], 30);
+            return $sentences ? ['t' => 'story', 'title' => s($b['title'] ?? '', 80), 'sentences' => $sentences] : null;
+    }
+    return null;
+}
+
+function clean_item(mixed $it): ?array
+{
+    if (!is_array($it)) return null;
+    switch ($it['type'] ?? '') {
+        case 'choice':
+            $options = array_values(array_unique(str_array($it['options'] ?? [], 4)));
+            $answer = s($it['answer'] ?? '');
+            if (count($options) < 2 || !in_array($answer, $options, true) || s($it['prompt'] ?? '') === '') return null;
+            return ['type' => 'choice', 'prompt' => s($it['prompt']), 'listen' => s($it['listen'] ?? '', 120), 'show' => s($it['show'] ?? '', 120),
+                'useStory' => (bool) ($it['useStory'] ?? false), 'options' => $options, 'answer' => $answer, 'explain' => s($it['explain'] ?? '')];
+        case 'fill':
+            $options = array_values(array_unique(str_array($it['options'] ?? [], 4)));
+            $answer = s($it['answer'] ?? '', 20);
+            $word = s($it['word'] ?? '', 80);
+            $before = is_string($it['before'] ?? null) ? $it['before'] : '';
+            $after = is_string($it['after'] ?? null) ? $it['after'] : '';
+            if (count($options) < 2 || !in_array($answer, $options, true) || $word === '' || trim($before . $answer . $after) !== $word) return null;
+            return ['type' => 'fill', 'word' => $word, 'before' => $before, 'after' => $after, 'options' => $options, 'answer' => $answer, 'explain' => s($it['explain'] ?? '')];
+        case 'dictee':
+            $text = s($it['text'] ?? '', 160);
+            return $text === '' ? null : ['type' => 'dictee', 'text' => $text, 'sentence' => (bool) ($it['sentence'] ?? false)];
+        case 'sort':
+            $columns = [];
+            foreach (array_slice(is_array($it['columns'] ?? null) ? $it['columns'] : [], 0, 3) as $col) {
+                $id = slug($col['id'] ?? '', 'col' . count($columns));
+                $label = s($col['label'] ?? '', 40);
+                if ($label !== '' && !isset($columns[$id])) $columns[$id] = ['id' => $id, 'label' => $label];
+            }
+            $chips = [];
+            $seen = [];
+            foreach (array_slice(is_array($it['chips'] ?? null) ? $it['chips'] : [], 0, 9) as $chip) {
+                $text = s($chip['text'] ?? '', 60);
+                $col = slug($chip['col'] ?? '', '');
+                if ($text !== '' && isset($columns[$col]) && !isset($seen[$text])) {
+                    $chips[] = ['text' => $text, 'col' => $col];
+                    $seen[$text] = true;
+                }
+            }
+            if (count($columns) < 2 || count($chips) < 4) return null;
+            return ['type' => 'sort', 'prompt' => s($it['prompt'] ?? '') ?: 'Range chaque mot dans la bonne colonne.', 'columns' => array_values($columns), 'chips' => $chips];
+        case 'number':
+            if (!is_int($it['answer'] ?? null) || $it['answer'] < 0 || $it['answer'] > 9999 || s($it['prompt'] ?? '') === '') return null;
+            return ['type' => 'number', 'prompt' => s($it['prompt']), 'show' => s($it['show'] ?? '', 60), 'answer' => $it['answer'], 'explain' => s($it['explain'] ?? '')];
+    }
+    return null;
+}
+
+function clean_week(array $week): array
+{
+    $chapters = [];
+    foreach (array_slice(is_array($week['chapters'] ?? null) ? $week['chapters'] : [], 0, 8) as $i => $ch) {
+        if (!is_array($ch)) continue;
+        $pages = [];
+        foreach (array_slice(is_array($ch['pages'] ?? null) ? $ch['pages'] : [], 0, 8) as $page) {
+            $blocks = array_values(array_filter(array_map('clean_block', is_array($page) ? array_slice($page, 0, 8) : [])));
+            if ($blocks) $pages[] = $blocks;
+        }
+        $title = s($ch['title'] ?? '', 80);
+        if (!$pages || $title === '') continue;
+        $id = slug($ch['id'] ?? '', 'lecon-' . ($i + 1));
+        if (isset($chapters[$id])) $id .= '-' . ($i + 1);
+        $chapters[$id] = [
+            'id' => $id,
+            'subject' => in_array($ch['subject'] ?? '', SUBJECTS, true) ? $ch['subject'] : 'autre',
+            'emoji' => s($ch['emoji'] ?? '', 8) ?: '📘',
+            'title' => $title,
+            'pages' => $pages,
+        ];
+    }
+
+    $skills = [];
+    foreach (array_slice(is_array($week['skills'] ?? null) ? $week['skills'] : [], 0, 20) as $i => $sk) {
+        if (!is_array($sk)) continue;
+        $id = slug($sk['id'] ?? '', 'competence-' . ($i + 1));
+        if (isset($skills[$id])) $id .= '-' . ($i + 1);
+        $label = s($sk['label'] ?? '', 120);
+        $chapterId = slug($sk['chapterId'] ?? '', '');
+        $base = [
+            'id' => $id,
+            'chapterId' => isset($chapters[$chapterId]) ? $chapterId : '',
+            'subject' => in_array($sk['subject'] ?? '', SUBJECTS, true) ? $sk['subject'] : 'autre',
+            'label' => $label,
+        ];
+        if ($label === '') continue;
+        if (($sk['source'] ?? '') === 'generator') {
+            $name = $sk['generator']['name'] ?? '';
+            if (!isset(GENERATORS[$name])) continue;
+            $max = (int) ($sk['generator']['max'] ?? 0);
+            $tables = array_values(array_filter(array_map('intval', is_array($sk['generator']['tables'] ?? null) ? $sk['generator']['tables'] : []), fn ($t) => $t >= 1 && $t <= 10));
+            $skills[$id] = $base + ['source' => 'generator', 'generator' => ['name' => $name, 'max' => max(10, min($max ?: 999, 999)), 'tables' => $tables]];
+        } else {
+            $items = array_values(array_filter(array_map('clean_item', is_array($sk['items'] ?? null) ? array_slice($sk['items'], 0, 12) : [])));
+            // Une question de compréhension n'a de sens que si la leçon contient un texte.
+            $hasStory = $base['chapterId'] !== '' && in_array('story', array_merge(...array_map(fn ($p) => array_column($p, 't'), $chapters[$base['chapterId']]['pages'])), true);
+            $items = array_values(array_filter($items, fn ($it) => !($it['useStory'] ?? false) || $hasStory));
+            if (count($items) < 3) continue;
+            $skills[$id] = $base + ['source' => 'bank', 'items' => $items];
+        }
+    }
+
+    if (!$chapters || count($skills) < 3) {
+        fail(422, 'L’IA n’a pas trouvé assez de contenu sur ces photos. Vérifie qu’elles sont nettes et bien éclairées.');
+    }
+    return ['summary' => s($week['summary'] ?? '', 1000), 'chapters' => array_values($chapters), 'skills' => array_values($skills)];
+}

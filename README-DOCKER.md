@@ -1,0 +1,120 @@
+# Premier Envol avec Docker (en local et sur le serveur IONOS)
+
+Une seule image Docker (`Dockerfile`) contient le site React compilé et l'API PHP 8.3 (Apache).
+Elle tourne avec une base MariaDB 11 :
+
+| | Fichier | Conteneurs | Adresse |
+|---|---|---|---|
+| **En local** | `docker-compose.yml` | `app` + `db` | `http://localhost:8080` |
+| **Serveur IONOS** | `docker-compose.prod.yml` | `app` + `db` + `caddy` (HTTPS) | `https://212-227-213-85.sslip.io` |
+
+---
+
+## A. En local
+
+Il faut seulement **Docker**. Node, PHP et Composer ne sont pas nécessaires : tout est construit dans l'image.
+
+1. La clé API Claude se met dans le fichier `.env` à la racine du projet (déjà créé sur cet ordinateur) :
+   ```
+   ANTHROPIC_API_KEY=sk-ant-...
+   ```
+2. Lancer :
+   ```bash
+   docker compose up -d --build      # ou : npm run docker
+   ```
+3. Ouvrir `http://localhost:8080`. Sur la tablette (même Wi-Fi) : `http://IP_DE_L_ORDINATEUR:8080`
+   (l'IP s'obtient avec `hostname -I`).
+
+| Besoin | Commande |
+|---|---|
+| voir les journaux de l'API | `npm run docker:logs` |
+| arrêter | `npm run docker:stop` |
+| après une modification du code | `npm run docker` (reconstruit l'image, ~1 min) |
+
+Les conteneurs redémarrent seuls avec l'ordinateur. La base locale Docker est dans le volume
+`premier-envol-local_db-data` : elle est **séparée** de celle de `npm run dev` (conteneur `premier-envol-db`).
+
+Pour modifier le code avec rechargement immédiat dans le navigateur, `npm run dev` (voir `README-LOCAL.md`) reste plus pratique.
+
+---
+
+## B. Sur le serveur IONOS (212.227.213.85)
+
+Le projet est installé dans **`/var/www/premier-envol`** sur le serveur (modifiable avec `VPS_DIR`).
+
+### Pas de nom de domaine ?
+
+`212-227-213-85.sslip.io` est un nom gratuit qui pointe automatiquement vers `212.227.213.85`.
+Caddy obtient avec lui un vrai certificat HTTPS (Let's Encrypt) : les mots de passe ne circulent pas en clair
+et l'appli peut être installée sur l'écran d'accueil de la tablette.
+- Pour du HTTP simple sur `http://212.227.213.85` (sans chiffrement, déconseillé) : `DOMAIN=:80` dans `.env`.
+- Avec un vrai domaine plus tard : `DOMAIN=envol.mondomaine.fr` + un enregistrement DNS A vers l'IP, puis `docker compose up -d`.
+
+### 1. Préparer le serveur (une seule fois)
+
+1. **Pare-feu IONOS** (Cloud Panel → Réseau → Stratégies de pare-feu) : autoriser **22**, **80** et **443** en TCP,
+   et **443 en UDP**. (Au 16/12/2026, seul le port 22 répondait.)
+2. Se connecter et installer Docker :
+   ```bash
+   ssh root@212.227.213.85
+   curl -fsSL https://get.docker.com | sh
+   ```
+   Si Apache ou nginx est déjà installé sur le serveur, il occupe les ports 80/443 : l'arrêter
+   (`systemctl disable --now apache2` ou `nginx`), car Caddy en a besoin.
+3. Créer le fichier de configuration :
+   ```bash
+   mkdir -p /var/www/premier-envol && cd /var/www/premier-envol
+   nano .env
+   ```
+   Y coller le contenu de `.env.example` (avec la ligne `COMPOSE_FILE=docker-compose.prod.yml`, qui fait utiliser
+   la configuration HTTPS à toutes les commandes `docker compose` du serveur) et remplir les deux mots de passe (générés avec `openssl rand -base64 24`)
+   et la clé API Claude. Ce fichier reste **uniquement sur le serveur** ; le script d'envoi ne le touche jamais.
+
+### 2. Mettre en ligne
+
+Depuis ton ordinateur, à la racine du projet :
+
+```bash
+./deploy-docker.sh
+```
+
+Le script envoie le code dans `root@212.227.213.85:/var/www/premier-envol` (avec `rsync`), puis lance
+`docker compose -f docker-compose.prod.yml up -d --build` sur le serveur. Au premier lancement, Caddy obtient le certificat HTTPS
+(quelques secondes) et l'API crée les tables (`pe_…`).
+
+### 3. Après la première mise en ligne
+
+1. Ouvrir `https://212-227-213-85.sslip.io` → « Je suis un parent » → « Créer un compte ».
+2. Créer les comptes des enfants.
+3. **Fermer les inscriptions** : sur le serveur, mettre `SIGNUP_OPEN=false` dans `/var/www/premier-envol/.env`, puis
+   ```bash
+   cd /var/www/premier-envol && docker compose up -d
+   ```
+
+### Mettre à jour le site
+
+`./deploy-docker.sh`. La base est dans le volume Docker `db-data` : comptes, semaines et progression sont conservés.
+
+### Commandes utiles (sur le serveur, dans `/var/www/premier-envol`)
+
+| Besoin | Commande |
+|---|---|
+| état des conteneurs | `docker compose ps` |
+| journaux de l'API | `docker compose logs -f app` |
+| journaux HTTPS | `docker compose logs -f caddy` |
+| redémarrer | `docker compose restart` |
+| sauvegarder la base | `docker compose exec db sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" pe' > sauvegarde-$(date +%F).sql` |
+| restaurer une sauvegarde | `docker compose exec -T db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" pe' < sauvegarde.sql` |
+
+Attention : `docker compose down -v` **efface la base** (le `-v` supprime les volumes).
+
+### En cas de problème
+
+| Problème | Solution |
+|---|---|
+| `Renseigne DB_PASSWORD dans .env` (ou `DOMAIN`…) | sur le serveur : `.env` incomplet ou sans `COMPOSE_FILE=docker-compose.prod.yml`. En local : ne pas mettre `COMPOSE_FILE` dans `.env` |
+| `Crée /var/www/premier-envol/.env…` | créer le `.env` (étape 1.3) |
+| le site ne répond pas | ports 80/443 du pare-feu IONOS ; `docker compose ps` ; un Apache/nginx déjà présent ? |
+| pas de certificat HTTPS | `docker compose logs caddy` ; le port 80 doit être ouvert pour Let's Encrypt |
+| erreur 500 sur `/api/index.php` | `docker compose logs app` |
+| « La création par IA n'est pas encore configurée » | remplir `ANTHROPIC_API_KEY` dans `.env`, puis `docker compose up -d` |

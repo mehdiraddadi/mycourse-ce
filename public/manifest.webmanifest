@@ -1,0 +1,12 @@
+{
+  "name": "Premier Envol",
+  "short_name": "Premier Envol",
+  "description": "Réviser le CE1 avec Piou : leçons de la semaine, entraînements et évaluation blanche.",
+  "lang": "fr",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF6E5",
+  "theme_color": "#FFF6E5",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

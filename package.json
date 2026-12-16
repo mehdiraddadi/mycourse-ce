@@ -1,0 +1,23 @@
+{
+  "name": "envol-ce1",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bash ./start-local.sh",
+    "dev:site": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "docker": "docker compose up -d --build && echo '👉 http://localhost:8080'",
+    "docker:stop": "docker compose down",
+    "docker:logs": "docker compose logs -f app"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  }
+}

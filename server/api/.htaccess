@@ -1,0 +1,4 @@
+# Seul index.php est accessible depuis le web.
+<FilesMatch "^(?!index\.php$).*$">
+  Require all denied
+</FilesMatch>

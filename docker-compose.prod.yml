@@ -1,0 +1,55 @@
+# Premier Envol sur le serveur : site + API (app), base MariaDB (db), HTTPS (caddy).
+# Lancement : docker compose up -d --build   (le .env du serveur contient COMPOSE_FILE=docker-compose.prod.yml)
+name: premier-envol
+services:
+  app:
+    build: .
+    image: premier-envol:latest
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-pe}
+      DB_USER: ${DB_USER:-pe}
+      DB_PASSWORD: ${DB_PASSWORD:?Renseigne DB_PASSWORD dans .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SIGNUP_OPEN: ${SIGNUP_OPEN:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-pe}
+      MARIADB_USER: ${DB_USER:-pe}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Renseigne DB_PASSWORD dans .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Renseigne DB_ROOT_PASSWORD dans .env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Renseigne DOMAIN dans .env}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
