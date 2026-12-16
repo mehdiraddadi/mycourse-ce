@@ -643,6 +643,33 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 .c-hello-text p { margin: 2px 0 0; color: var(--muted); }
 .c-level-card { display: grid; gap: 12px; }
 .c-level-facts { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.95rem; color: var(--muted); }
+/* Carte « Mon travail du jour » : la porte d'entrée vers la semaine de classe. */
+.c-today {
+  background: linear-gradient(135deg, var(--primary) 0%, #ffb14a 100%);
+  color: #fff; border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+  display: grid; gap: 12px; box-shadow: 0 6px 0 var(--primary-dark), 0 14px 28px rgba(232, 111, 31, 0.25);
+}
+.c-today.all-done { background: linear-gradient(135deg, var(--ok) 0%, #5cc98a 100%); box-shadow: 0 6px 0 #1b8049, 0 14px 28px rgba(36, 168, 95, 0.25); }
+.c-today-eyebrow { margin: 0; font-weight: 700; font-size: 0.95rem; opacity: 0.95; letter-spacing: 0.02em; }
+.c-today-main { display: flex; align-items: center; gap: 14px; border: none; background: none; color: inherit; padding: 0; text-align: left; font: inherit; }
+.c-today-emoji { font-size: 3.2rem; line-height: 1; background: rgba(255, 255, 255, 0.25); border-radius: 20px; padding: 10px; flex: none; }
+.c-today-text { display: grid; gap: 2px; min-width: 0; }
+.c-today-text strong { font-family: 'Fredoka', sans-serif; font-size: 1.5rem; line-height: 1.15; }
+.c-today-text small { font-size: 0.9rem; opacity: 0.9; }
+.c-today-progress { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+.c-today-bar { flex: 1; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.35); overflow: hidden; }
+.c-today-bar span { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width 0.6s ease; }
+.c-today-go {
+  border: none; border-radius: 18px; min-height: 64px; padding: 14px 20px;
+  background: #fff; color: var(--primary-dark); font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 1.35rem;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12); animation: pulse-white 2s ease-in-out infinite;
+}
+.c-today.all-done .c-today-go { color: #1b8049; }
+.c-today-go:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); }
+@keyframes pulse-white { 50% { box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12), 0 0 0 7px rgba(255, 255, 255, 0.35); } }
+.c-today-all { justify-self: center; color: #fff; font-weight: 700; text-decoration: none; opacity: 0.95; padding: 4px 8px; }
+@media (prefers-reduced-motion: reduce) { .c-today-go { animation: none; } }
+
 .c-week-link { display: flex; align-items: center; gap: 14px; margin-top: 14px; text-decoration: none; color: inherit; }
 .c-empty-tip { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
 .c-empty-tip .bubble { margin: 0; flex: 1; }

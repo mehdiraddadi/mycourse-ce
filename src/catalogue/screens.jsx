@@ -106,11 +106,42 @@ export function ExamRows({ exams, childId, showModule = false }) {
   );
 }
 
-export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) {
+// La grande carte en haut de l'accueil : la prochaine étape de la semaine de classe, en un seul bouton.
+function TodayCard({ week, progress, onStart, onFree }) {
+  const steps = week.steps;
+  const isDone = (s) => progress?.sessions?.[s.id]?.done;
+  const next = steps.find((s) => !isDone(s));
+  const doneCount = steps.filter(isDone).length;
+  const stars = steps.reduce((sum, s) => sum + (progress?.sessions?.[s.id]?.stars ?? 0), 0);
+  return (
+    <section className={`c-today pop-in ${next ? '' : 'all-done'}`} style={{ '--i': 1 }}>
+      <p className="c-today-eyebrow">🎒 Mon travail du jour</p>
+      <button type="button" className="c-today-main" onClick={() => (next ? onStart(next) : onFree())}>
+        <span className="c-today-emoji float" aria-hidden="true">{next ? next.emoji : '🏅'}</span>
+        <span className="c-today-text">
+          <strong>{next ? next.title : 'Bravo, tout est fait !'}</strong>
+          <small>{week.example ? 'Semaine d’exemple' : week.title}</small>
+        </span>
+      </button>
+      <div className="c-today-progress" aria-label={`${doneCount} étapes faites sur ${steps.length}`}>
+        <div className="c-today-bar"><span style={{ width: `${(doneCount / steps.length) * 100}%` }} /></div>
+        <span>{doneCount}/{steps.length} · ★ {stars}</span>
+      </div>
+      <button type="button" className="c-today-go" onClick={() => (next ? onStart(next) : onFree())}>
+        {next ? 'C’est parti ! 🚀' : 'M’entraîner encore ⭐'}
+      </button>
+      <Link to="/semaine" className="c-today-all">Voir toute ma semaine ›</Link>
+    </section>
+  );
+}
+
+export function ChildHome({ child, week, weekProgress, weeks = [], currentWeekId, onStart, onFree, onLogout }) {
   const { data, error, loading, reload } = useApi('home', {}, []);
   const greeting = GREETINGS[new Date().getDate() % GREETINGS.length];
+  const today = week && onStart && <TodayCard week={week} progress={weekProgress} onStart={onStart} onFree={onFree} />;
   if (loading && !data) return <Loading />;
-  if (error || !data) return <main className="screen"><ErrorBox error={error} onRetry={() => reload()} /></main>;
+  // Sans internet, la semaine de classe (gardée sur la tablette) reste accessible.
+  if (error || !data) return <main className="screen c-home">{today}<ErrorBox error={error} onRetry={() => reload()} /></main>;
   const { progress: p, subjects, pending, recent, themes } = data;
   return (
     <main className="screen c-home">
@@ -123,7 +154,9 @@ export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) 
         <button type="button" className="icon-btn" onClick={onLogout} aria-label="Se déconnecter" title="Se déconnecter">🚪</button>
       </header>
 
-      <section className="card c-level-card pop-in" style={{ '--i': 1 }}>
+      {today}
+
+      <section className="card c-level-card pop-in" style={{ '--i': 2 }}>
         <XpBar level={p.level} into={p.levelXp} need={p.levelNeed} />
         <div className="c-level-facts">
           <span>📝 {p.examsCount} examen{p.examsCount > 1 ? 's' : ''}</span>
@@ -132,19 +165,8 @@ export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) 
         </div>
       </section>
 
-      {week && (
-        <Link to="/semaine" className="card c-week-link pop-in" style={{ '--i': 2 }}>
-          <span className="c-row-emoji">📅</span>
-          <span className="c-row-main">
-            <strong>Ma semaine de classe</strong>
-            <small>{week.example ? 'Les révisions préparées par ton parent' : week.title}</small>
-          </span>
-          <span className="c-row-arrow">›</span>
-        </Link>
-      )}
-
       {weeks.length > 1 && (
-        <Link to="/semaines" className="card c-week-link pop-in" style={{ '--i': 2 }}>
+        <Link to="/semaines" className="card c-week-link pop-in" style={{ '--i': 3 }}>
           <span className="c-row-emoji">🗂️</span>
           <span className="c-row-main">
             <strong>Toutes mes semaines</strong>

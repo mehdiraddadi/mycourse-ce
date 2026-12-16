@@ -54,11 +54,16 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
   const [offline, setOffline] = useState(false);
   const [askLogout, setAskLogout] = useState(false);
   const latest = useRef(init.progress);
+  // Étape lancée depuis l'accueil (« C'est parti ! ») : elle s'ouvre dès l'arrivée sur la semaine.
+  const pendingScreen = useRef(null);
   const sync = useRef({ version: init.version, dirty: init.dirty, rev: 0, inFlight: false });
 
   useEffect(() => setSlowVoice(settings.slowVoice), [settings.slowVoice]);
   // Changer de semaine ou de thème ramène à son accueil.
-  useEffect(() => setScreen({ name: 'home' }), [route.path, chosenWeekId]);
+  useEffect(() => {
+    setScreen(pendingScreen.current ?? { name: 'home' });
+    pendingScreen.current = null;
+  }, [route.path, chosenWeekId]);
 
   const keepLocal = useCallback(() => {
     const { version, dirty } = sync.current;
@@ -151,9 +156,20 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
   }
   const home = () => go({ name: 'home' });
 
+  function stepScreen(step) {
+    if (step.kind === 'lessons') return { name: 'lessons' };
+    return { name: 'session', step, items: buildSession(week, step, weekProgress(latest.current, week.id)), run: Date.now() };
+  }
+
   function startStep(step) {
-    if (step.kind === 'lessons') go({ name: 'lessons' });
-    else go({ name: 'session', step, items: buildSession(week, step, weekProgress(latest.current, week.id)), run: Date.now() });
+    go(stepScreen(step));
+  }
+
+  // Depuis l'accueil : ouvrir la semaine en cours directement sur une étape.
+  function startFromHome(step) {
+    stopSpeaking();
+    pendingScreen.current = stepScreen(step);
+    navigate('/semaine');
   }
 
   async function logout() {
@@ -179,7 +195,15 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
   if (route.path !== '/semaine' && !themeId) {
     return (
       <>
-        <ChildHome child={child} week={week} weeks={weekRecords} currentWeekId={weekRecord?.id} onLogout={() => setAskLogout(true)} />
+        <ChildHome
+          child={child}
+          week={week}
+          weekProgress={current}
+          weeks={weekRecords}
+          currentWeekId={weekRecord?.id}
+          onStart={startFromHome}
+          onFree={() => startFromHome(freePracticeStep(week, weekProgress(latest.current, week.id)))}
+          onLogout={() => setAskLogout(true)} />
         {askLogout && <LogoutModal offline={offline} onConfirm={logout} onCancel={() => setAskLogout(false)} />}
       </>
     );
