@@ -3,6 +3,7 @@ import Piou from '../components/Piou.jsx';
 import { SubjectCard } from '../catalogue/screens.jsx';
 import { week as exampleWeek } from '../data/semaine.js';
 import { api } from '../lib/api.js';
+import { navigate, withChild } from '../lib/route.js';
 import { currentWeekRecord, nextFriday, preparePhoto } from '../lib/photos.js';
 import { DEFAULT_SETTINGS, normalizeProgress, skillLevel, weekProgress } from '../lib/storage.js';
 import { SUBJECTS, weekFromData } from '../lib/weekFromData.js';
@@ -71,6 +72,19 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
       />
     );
   }
+  if (child && view.name === 'new-theme') {
+    return (
+      <NewTheme
+        child={child}
+        onBack={() => toChild(child.id)}
+        onCreated={async ({ examId }) => {
+          await onRefresh();
+          // Le brouillon s'ouvre tout de suite : le parent le relit et le valide.
+          navigate(withChild(`/examen/${examId}`, child.id));
+        }}
+      />
+    );
+  }
   const reviewed = child && view.name === 'review' && child.weeks.find((w) => w.id === view.weekId);
   if (reviewed) {
     return (
@@ -98,6 +112,7 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
         selectedWeekId={view.weekId}
         onSelectWeek={(weekId) => toChild(child.id, weekId)}
         onNewWeek={() => setView({ name: 'new-week', childId: child.id })}
+        onNewTheme={() => setView({ name: 'new-theme', childId: child.id })}
         onReview={(weekId) => setView({ name: 'review', childId: child.id, weekId })}
         onBack={() => setView({ name: 'list' })}
         onRefresh={onRefresh}
@@ -214,7 +229,7 @@ function AddChild({ onBack, onCreated }) {
 // Fiche d'un enfant : ses semaines, sa progression, ses réglages
 // ---------------------------------------------------------------------------
 
-function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, onReview, onBack, onRefresh }) {
+function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, onNewTheme, onReview, onBack, onRefresh }) {
   const allProgress = normalizeProgress(child.progress);
   const record = child.weeks.find((w) => w.id === selectedWeekId) ?? currentWeekRecord(child.weeks);
   const week = useMemo(() => runtimeWeek(record), [record]);
@@ -260,6 +275,33 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
             La création par IA n’est pas encore configurée : ajoute ta clé API Claude dans <code>server/api/config.php</code> (« anthropic_api_key »).
           </p>
         )}
+      </section>
+
+      <section className="card">
+        <h3>Évaluations sur un thème</h3>
+        <p className="muted small">
+          Choisis un thème (« les tables de 3 et 4 », « le son o : o, au, eau »…) ou prends des fiches en photo :
+          l’IA prépare l’évaluation, et si tu veux des leçons et des exercices pour réviser. Tu relis l’évaluation avant que {child.firstName} la voie.
+        </p>
+        {child.themes?.length > 0 && (
+          <ul className="week-list">
+            {child.themes.map((t) => (
+              <li key={t.id}>
+                <button type="button" className="week-row" onClick={() => navigate(withChild(`/theme/${t.id}`, child.id))}>
+                  <strong>{t.emoji} {t.title}</strong>
+                  <small>
+                    Évaluation {t.evaluationLabel} ·{' '}
+                    {t.drafts.length ? '✍️ à relire' : t.pending.length ? 'à faire' : t.stats ? `dernière note ${String(t.stats.last).replace('.', ',')}/10` : 'pas encore passée'}
+                  </small>
+                </button>
+                {t.drafts.length > 0 && (
+                  <button type="button" className="primary-btn small-btn" onClick={() => navigate(withChild(`/examen/${t.drafts[0].id}`, child.id))}>Relire</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="primary-btn" onClick={onNewTheme} disabled={!aiReady}>✨ Nouvelle évaluation</button>
       </section>
 
       <section className="card">
@@ -385,30 +427,25 @@ const WAIT_MESSAGES = [
   'Presque prêt… respire un grand coup',
 ];
 
-function Waiting() {
+function Waiting({ messages = WAIT_MESSAGES, duration = 'La préparation prend en général 1 à 3 minutes.' }) {
   const [i, setI] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setI((n) => Math.min(n + 1, WAIT_MESSAGES.length - 1)), 12000);
+    const t = setInterval(() => setI((n) => Math.min(n + 1, messages.length - 1)), 12000);
     return () => clearInterval(t);
-  }, []);
+  }, [messages]);
   return (
     <main className="screen center">
       <Piou size={120} mood="think" />
-      <h2>{WAIT_MESSAGES[i]}</h2>
-      <p className="muted">La préparation prend en général 1 à 3 minutes. Garde cette page ouverte.</p>
+      <h2>{messages[i]}</h2>
+      <p className="muted">{duration} Garde cette page ouverte.</p>
       <div className="loader" aria-hidden="true"><span /><span /><span /></div>
     </main>
   );
 }
 
-function NewWeek({ child, onBack, onCreated }) {
-  const [date, setDate] = useState(nextFriday);
-  const [notes, setNotes] = useState('');
-  const [photos, setPhotos] = useState([]);
-  const [preparing, setPreparing] = useState(false);
-  const { busy, error, run } = useAction();
+// Photos des fiches : réduites sur l'appareil (photos.js) avant l'envoi.
+function PhotoPicker({ photos, setPhotos, preparing, setPreparing }) {
   const input = useRef(null);
-
   async function addFiles(files) {
     setPreparing(true);
     try {
@@ -421,6 +458,38 @@ function NewWeek({ child, onBack, onCreated }) {
       setPreparing(false);
     }
   }
+  return (
+    <>
+      <div className="photo-grid">
+        {photos.map((p, i) => (
+          <div key={i} className="photo-thumb">
+            <img src={p.preview} alt={`Fiche ${i + 1}`} />
+            <button type="button" aria-label="Retirer cette photo" onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <button type="button" className="photo-add" onClick={() => input.current?.click()} disabled={preparing || photos.length >= 20}>
+          <span aria-hidden="true">📷</span>
+          {preparing ? 'Préparation…' : 'Ajouter des photos'}
+        </button>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => { addFiles([...e.target.files]); e.target.value = ''; }}
+      />
+    </>
+  );
+}
+
+function NewWeek({ child, onBack, onCreated }) {
+  const [date, setDate] = useState(nextFriday);
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [preparing, setPreparing] = useState(false);
+  const { busy, error, run } = useAction();
 
   if (busy) return <Waiting />;
 
@@ -447,26 +516,7 @@ function NewWeek({ child, onBack, onCreated }) {
 
         <label>Photos des fiches de la semaine</label>
         <p className="hint">Une photo par page, bien à plat, nette et éclairée : leçons, mémo des mots, dictée, fiches de maths…</p>
-        <div className="photo-grid">
-          {photos.map((p, i) => (
-            <div key={i} className="photo-thumb">
-              <img src={p.preview} alt={`Fiche ${i + 1}`} />
-              <button type="button" aria-label="Retirer cette photo" onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-          <button type="button" className="photo-add" onClick={() => input.current?.click()} disabled={preparing || photos.length >= 20}>
-            <span aria-hidden="true">📷</span>
-            {preparing ? 'Préparation…' : 'Ajouter des photos'}
-          </button>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => { addFiles([...e.target.files]); e.target.value = ''; }}
-        />
+        <PhotoPicker photos={photos} setPhotos={setPhotos} preparing={preparing} setPreparing={setPreparing} />
 
         <label htmlFor="week-notes">Précisions (facultatif)</label>
         <textarea
@@ -482,6 +532,152 @@ function NewWeek({ child, onBack, onCreated }) {
         <button type="submit" className="primary-btn" disabled={!photos.length || preparing}>
           ✨ Préparer la semaine ({photos.length} photo{photos.length > 1 ? 's' : ''})
         </button>
+      </form>
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Nouvelle évaluation : un thème écrit ou des photos → l'IA prépare l'évaluation (brouillon à relire)
+// ---------------------------------------------------------------------------
+
+const THEME_SUBJECTS = {
+  francais: 'Français', maths: 'Maths', monde: 'Questionner le monde', anglais: 'Anglais', emc: 'EMC', arabe: 'Arabe', autre: 'Autre',
+};
+const THEME_EXAMPLES = {
+  francais: 'Ex. « le son o : o, au, eau », « le pluriel des noms », « le présent des verbes en -er »',
+  maths: 'Ex. « les tables de 3 et 4 », « les nombres jusqu’à 999 », « additions avec retenue »',
+  monde: 'Ex. « les saisons », « les états de l’eau », « les 5 sens »',
+  anglais: 'Ex. « les couleurs », « les nombres de 1 à 20 », « les animaux »',
+  emc: 'Ex. « les règles de la classe », « le respect des autres »',
+  arabe: 'Ex. « les lettres de l’alphabet », « les couleurs »',
+  autre: 'Décris ce que l’évaluation doit vérifier',
+};
+const THEME_WAIT = [
+  'Il lit le thème…',
+  'Il repère ce qu’il faut savoir',
+  'Il prépare les questions',
+  'Il varie les questions',
+  'Il vérifie chaque réponse',
+  'Presque prêt… respire un grand coup',
+];
+
+function NewTheme({ child, onBack, onCreated }) {
+  const [source, setSource] = useState('theme');
+  const [subject, setSubject] = useState('francais');
+  const [theme, setTheme] = useState('');
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [preparing, setPreparing] = useState(false);
+  const [count, setCount] = useState(10);
+  const [difficulty, setDifficulty] = useState('auto');
+  const [withExercises, setWithExercises] = useState(true);
+  const [date, setDate] = useState(nextFriday);
+  const { busy, error, run } = useAction();
+  const fromPhotos = source === 'photos';
+  const ready = fromPhotos ? photos.length > 0 && !preparing : theme.trim().length >= 3;
+
+  if (busy) {
+    const long = fromPhotos || withExercises;
+    return <Waiting messages={fromPhotos ? WAIT_MESSAGES : THEME_WAIT} duration={long ? 'La préparation prend en général 2 à 4 minutes.' : 'La préparation prend en général moins d’une minute.'} />;
+  }
+
+  return (
+    <main className="screen parent">
+      <TopBar title={`Nouvelle évaluation pour ${child.firstName}`} onBack={onBack} />
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            const res = await api('theme_create', {
+              childId: child.id,
+              source,
+              subject,
+              theme: theme.trim(),
+              notes: notes.trim(),
+              count,
+              difficulty,
+              withExercises: fromPhotos || withExercises,
+              evaluationDate: date,
+              photos: fromPhotos ? photos.map(({ mediaType, data }) => ({ mediaType, data })) : undefined,
+            });
+            await onCreated(res);
+          });
+        }}
+      >
+        <div className="c-chips" role="tablist">
+          <button type="button" role="tab" aria-selected={!fromPhotos} className={`c-chip ${!fromPhotos ? 'on' : ''}`} onClick={() => setSource('theme')}>✏️ Sur un thème</button>
+          <button type="button" role="tab" aria-selected={fromPhotos} className={`c-chip ${fromPhotos ? 'on' : ''}`} onClick={() => setSource('photos')}>📷 Depuis des photos</button>
+        </div>
+
+        <label htmlFor="theme-subject">Matière</label>
+        <select id="theme-subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
+          {Object.entries(THEME_SUBJECTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+
+        <label htmlFor="theme-text">{fromPhotos ? 'Thème (facultatif)' : 'Thème de l’évaluation'}</label>
+        <input
+          id="theme-text"
+          value={theme}
+          onChange={(e) => setTheme(e.target.value)}
+          maxLength={300}
+          required={!fromPhotos}
+          placeholder={fromPhotos ? 'Ex. « évaluation de la dictée 5 »' : THEME_EXAMPLES[subject]}
+        />
+
+        {fromPhotos && (
+          <>
+            <label>Photos des fiches</label>
+            <p className="hint">Une photo par page, bien à plat, nette et éclairée. L’évaluation portera sur ces fiches.</p>
+            <PhotoPicker photos={photos} setPhotos={setPhotos} preparing={preparing} setPreparing={setPreparing} />
+          </>
+        )}
+
+        <div className="field-row">
+          <div>
+            <label htmlFor="theme-count">Nombre de questions</label>
+            <select id="theme-count" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+              {[5, 10, 15].map((n) => <option key={n} value={n}>{n} questions</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="theme-difficulty">Difficulté</label>
+            <select id="theme-difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+              <option value="auto">✨ Automatique</option>
+              <option value="facile">🟢 Facile</option>
+              <option value="moyen">🟠 Moyen</option>
+              <option value="difficile">🔴 Difficile</option>
+            </select>
+          </div>
+        </div>
+        {difficulty === 'auto' && <p className="hint">Facile la première fois, puis plus difficile selon ses notes.</p>}
+
+        <label htmlFor="theme-date">Date de l’évaluation</label>
+        <input id="theme-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+
+        {fromPhotos ? (
+          <p className="hint">📖 Avec des photos, l’IA prépare aussi des leçons et des exercices pour réviser.</p>
+        ) : (
+          <label className="toggle">
+            <input type="checkbox" checked={withExercises} onChange={(e) => setWithExercises(e.target.checked)} />
+            Préparer aussi des leçons et des exercices pour réviser
+          </label>
+        )}
+
+        <label htmlFor="theme-notes">Précisions (facultatif)</label>
+        <textarea
+          id="theme-notes"
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={1000}
+          placeholder="Ex. « surtout la table de 4 », « avec des problèmes », « sans dictée »"
+        />
+
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="primary-btn" disabled={!ready}>✨ Préparer l’évaluation</button>
+        <p className="hint">Tu pourras relire les questions et retirer celles qui ne vont pas avant de la donner à {child.firstName}.</p>
       </form>
     </main>
   );

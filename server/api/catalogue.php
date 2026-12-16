@@ -202,7 +202,8 @@ function clean_course(array $c): array
     ];
 }
 
-function clean_exam_questions(array $data, string $format, int $partsCount): array
+// $format : classique (QCM et réponses courtes), dictee (que des dictées) ou mixte (les trois, pour les thèmes).
+function clean_exam_questions(array $data, string $format, int $partsCount, int $max = EXAM_QUESTIONS): array
 {
     $out = [];
     foreach (is_array($data['questions'] ?? null) ? $data['questions'] : [] as $q) {
@@ -210,7 +211,7 @@ function clean_exam_questions(array $data, string $format, int $partsCount): arr
         $partie = clamp_int($q['partie'] ?? 0, 0, $partsCount);
         $explication = s($q['explication'] ?? '', 500);
         $type = $q['type'] ?? '';
-        if ($format === 'dictee') {
+        if ($format === 'dictee' || ($format === 'mixte' && $type === 'dictee')) {
             if ($type !== 'dictee') continue;
             $texte = s($q['texte'] ?? '', 200);
             if ($texte === '') continue;
@@ -232,8 +233,8 @@ function clean_exam_questions(array $data, string $format, int $partsCount): arr
             $out[] = ['type' => 'courte'] + $base + ['reponsesAcceptees' => $ok];
         }
     }
-    $out = array_slice($out, 0, EXAM_QUESTIONS);
-    if (count($out) < 5) fail(502, 'L’examen préparé par l’IA est incomplet. Réessaie.');
+    $out = array_slice($out, 0, $max);
+    if (count($out) < max(3, intdiv($max + 1, 2))) fail(502, 'L’examen préparé par l’IA est incomplet. Réessaie.');
     foreach ($out as $i => &$q) $q = ['numero' => $i + 1] + $q;
     return $out;
 }
@@ -476,9 +477,24 @@ function create_exam(PDO $db, int $childId, array $mod): int
 }
 
 // Ce que voit l'enfant : sans les réponses tant que l'examen n'est pas rendu.
+// Titre, emoji, matière et format d'un examen : ceux de son module du programme, ou de son thème.
+function exam_meta(string $moduleId): array
+{
+    $themeId = theme_id_of_module($moduleId);
+    if ($themeId !== null) {
+        $theme = theme_row($themeId);
+        return ['title' => $theme['title'] ?? 'Évaluation', 'emoji' => $theme['emoji'] ?? '📝', 'subject' => $theme['subject'] ?? '',
+            'format' => 'mixte', 'themeId' => $themeId];
+    }
+    $mod = find_module($moduleId);
+    return ['title' => $mod['title'] ?? $moduleId, 'emoji' => $mod['emoji'] ?? '📝', 'subject' => $mod['subject'] ?? '',
+        'format' => $mod['format'] ?? 'classique', 'themeId' => null];
+}
+
 function public_exam(array $row, bool $withAnswers): array
 {
-    $mod = find_module($row['module_id']);
+    $meta = exam_meta($row['module_id']);
+    $mod = $meta['themeId'] === null ? find_module($row['module_id']) : null;
     $questions = json_decode($row['questions'], true) ?: [];
     $done = $row['status'] === 'done';
     if (!$done && !$withAnswers) {
@@ -492,10 +508,11 @@ function public_exam(array $row, bool $withAnswers): array
     return [
         'id' => (int) $row['id'],
         'moduleId' => $row['module_id'],
-        'moduleTitle' => $mod['title'] ?? $row['module_id'],
-        'moduleEmoji' => $mod['emoji'] ?? '📝',
-        'subject' => $mod['subject'] ?? '',
-        'format' => $mod['format'] ?? 'classique',
+        'themeId' => $meta['themeId'],
+        'moduleTitle' => $meta['title'],
+        'moduleEmoji' => $meta['emoji'],
+        'subject' => $meta['subject'],
+        'format' => $meta['format'],
         'difficulty' => $row['difficulty'],
         'status' => $row['status'],
         'questions' => $questions,
@@ -510,10 +527,10 @@ function public_exam(array $row, bool $withAnswers): array
 
 function exam_summary(array $row): array
 {
-    $mod = find_module($row['module_id']);
+    $meta = exam_meta($row['module_id']);
     return [
-        'id' => (int) $row['id'], 'moduleId' => $row['module_id'],
-        'moduleTitle' => $mod['title'] ?? $row['module_id'], 'moduleEmoji' => $mod['emoji'] ?? '📝',
+        'id' => (int) $row['id'], 'moduleId' => $row['module_id'], 'themeId' => $meta['themeId'],
+        'moduleTitle' => $meta['title'], 'moduleEmoji' => $meta['emoji'],
         'difficulty' => $row['difficulty'], 'status' => $row['status'],
         'score' => $row['score'] === null ? null : (float) $row['score'],
         'createdAt' => $row['created_at'], 'finishedAt' => $row['finished_at'],
@@ -543,8 +560,9 @@ function exam_for_session(PDO $db, ?array $session, mixed $examId): array
     $q = $db->prepare("SELECT e.*, c.parent_id FROM pe_exams e JOIN pe_children c ON c.id = e.child_id WHERE e.id = ?");
     $q->execute([(int) $examId]);
     $row = $q->fetch();
+    // Un brouillon (évaluation sur un thème pas encore validée par le parent) reste invisible pour l'enfant.
     $mine = $row && ($session['role'] === 'child'
-        ? (int) $row['child_id'] === (int) $session['user_id']
+        ? (int) $row['child_id'] === (int) $session['user_id'] && $row['status'] !== 'draft'
         : (int) $row['parent_id'] === (int) $session['user_id']);
     if (!$mine) fail(404, 'Examen introuvable.');
     return $row;
@@ -569,6 +587,7 @@ function handle_catalogue(PDO $db, ?array $session, string $action, array $body)
                 $q->execute([$child['id']]);
                 $out['recent'] = array_map('exam_summary', $q->fetchAll());
                 $out['progress'] = child_progress($byModule);
+                $out['themes'] = child_themes($db, (int) $child['id'], false);
             }
             respond($out);
         }

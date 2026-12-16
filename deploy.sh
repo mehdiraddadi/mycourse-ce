@@ -21,7 +21,7 @@ fi
 npm run build
 (cd server && composer install --no-dev --optimize-autoloader)
 mkdir -p dist/api
-cp server/api/index.php server/api/lib.php server/api/generate.php server/api/catalogue.php server/api/programme.php server/api/.htaccess dist/api/
+cp server/api/index.php server/api/lib.php server/api/generate.php server/api/catalogue.php server/api/themes.php server/api/programme.php server/api/.htaccess dist/api/
 cp server/config.ionos.php dist/api/config.php
 cp -r server/vendor dist/vendor
 echo "Require all denied" > dist/vendor/.htaccess

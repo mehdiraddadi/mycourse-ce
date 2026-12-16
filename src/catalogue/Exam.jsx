@@ -22,6 +22,9 @@ function loadDraft(id, n) {
 }
 const answered = (v) => v !== null && v !== undefined && v !== '';
 
+// Page de départ d'un examen : son module du programme, ou son thème.
+const examHome = (exam, childId) => withChild(exam.themeId ? `/theme/${exam.themeId}` : `/module/${exam.moduleId}`, childId);
+
 export default function ExamPage({ examId, childId, role, subjects }) {
   const { data, setData, error, loading, reload } = useApi('exam_get', { examId, childId }, [examId, childId]);
   const [result, setResult] = useState(null);
@@ -29,8 +32,8 @@ export default function ExamPage({ examId, childId, role, subjects }) {
   if (error || !data) return <ErrorPage error={error} onRetry={() => reload()} />;
   const exam = data.exam;
   const color = subjects?.[exam.subject];
-  if (exam.status === 'ready') {
-    if (role === 'parent') return <ParentPreview exam={exam} color={color} />;
+  if (exam.status === 'ready' || exam.status === 'draft') {
+    if (role === 'parent') return <ParentPreview exam={exam} color={color} childId={childId} />;
     return (
       <ExamTaking
         exam={exam}
@@ -298,7 +301,7 @@ function Results({ exam, result, color, role, childId }) {
   const v = verdict(score);
   const [extras, setExtras] = useState(!fresh);
   const [xp, setXp] = useState(null);
-  const again = useStartExam(exam.moduleId);
+  const again = useStartExam(exam.moduleId, exam.themeId);
   const byNumber = useMemo(() => new Map((exam.results ?? []).map((r) => [r.numero, r])), [exam.results]);
 
   useEffect(() => {
@@ -314,7 +317,7 @@ function Results({ exam, result, color, role, childId }) {
   return (
     <main className="screen c-results-page" data-color={color}>
       {fresh && score >= 7 && <Confetti burst={score >= 10 ? 2 : 1} />}
-      <TopBar title={<>{exam.moduleEmoji} {exam.moduleTitle}</>} back={withChild(`/module/${exam.moduleId}`, childId)} color={color} />
+      <TopBar title={<>{exam.moduleEmoji} {exam.moduleTitle}</>} back={examHome(exam, childId)} color={color} />
       <section className={`card c-score-card ${fresh ? 'pop-in' : ''}`}>
         <Piou mood={fresh ? v.mood : 'happy'} size={fresh ? 130 : 96} />
         <div className="c-score-big">{fresh ? <CountUp to={score} /> : fmtScore(score)}<span>/10</span></div>
@@ -334,7 +337,11 @@ function Results({ exam, result, color, role, childId }) {
         {role === 'child' && (
           <button type="button" className="primary-btn" onClick={again.start}>🔄 {exam.format === 'dictee' ? 'Nouvelle dictée' : 'Nouvel examen'}</button>
         )}
-        <a href={`#/cours/${exam.moduleId}`} className="secondary-btn c-link-btn">📖 Revoir le cours</a>
+        {exam.themeId ? (
+          <a href={'#' + examHome(exam, childId)} className="secondary-btn c-link-btn">📖 Revoir le thème</a>
+        ) : (
+          <a href={`#/cours/${exam.moduleId}`} className="secondary-btn c-link-btn">📖 Revoir le cours</a>
+        )}
         <a href="#/" className="secondary-btn c-link-btn">🏠 Accueil</a>
       </div>
       {again.error && <p className="error">{again.error}</p>}
@@ -422,21 +429,75 @@ function Correction({ q, answer, result, index, exam }) {
 }
 
 // Le parent voit les questions (et les réponses) d'un examen pas encore passé.
-function ParentPreview({ exam, color }) {
+// Brouillon (évaluation sur un thème) : il retire les questions qui ne vont pas, puis la valide pour l'enfant.
+function ParentPreview({ exam, color, childId }) {
+  const draft = exam.status === 'draft';
+  const [removed, setRemoved] = useState(() => new Set());
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const kept = exam.questions.length - removed.size;
+  const toggle = (n) => setRemoved((r) => {
+    const next = new Set(r);
+    if (next.has(n)) next.delete(n);
+    else next.add(n);
+    return next;
+  });
+
+  async function act(kind, fn) {
+    setBusy(kind);
+    setError('');
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message);
+      setBusy('');
+    }
+  }
+  const publish = () => act('publish', async () => {
+    await api('exam_publish', { examId: exam.id, remove: [...removed] });
+    navigate(examHome(exam, childId), true);
+  });
+  const regenerate = () => act('regenerate', async () => {
+    const { id } = await api('exam_regenerate', { examId: exam.id });
+    navigate(withChild(`/examen/${id}`, childId), true);
+  });
+  const remove = () => act('delete', async () => {
+    await api('exam_delete', { examId: exam.id });
+    navigate(examHome(exam, childId), true);
+  });
+
+  if (busy === 'regenerate') {
+    return (
+      <main className="screen" data-color={color}>
+        <TopBar title={<>{exam.moduleEmoji} {exam.moduleTitle}</>} color={color} />
+        <Working title="Piou prépare d’autres questions…" messages={['Il relit le thème', 'Il cherche de nouvelles questions', 'Il vérifie chaque réponse']} />
+      </main>
+    );
+  }
+
   return (
     <main className="screen" data-color={color}>
-      <TopBar title={<>{exam.moduleEmoji} {exam.moduleTitle}</>} back={`/module/${exam.moduleId}`} color={color} />
+      <TopBar title={<>{exam.moduleEmoji} {exam.moduleTitle}</>} back={examHome(exam, childId)} color={color} />
       <div className="card c-empty-tip">
         <Piou size={80} mood="happy" />
-        <p className="bubble">Cet examen attend que l’enfant le passe. Voici les questions, avec les réponses (l’enfant, lui, ne les voit pas).</p>
+        <p className="bubble">
+          {draft
+            ? 'Voici l’évaluation préparée, avec les réponses. Retire les questions fausses ou mal choisies, puis valide-la : ton enfant la verra sur sa tablette.'
+            : 'Cet examen attend que l’enfant le passe. Voici les questions, avec les réponses (l’enfant, lui, ne les voit pas).'}
+        </p>
       </div>
-      <h2 className="c-section-title">Les {exam.questions.length} questions</h2>
+      <h2 className="c-section-title">Les {exam.questions.length} questions · {DIFFICULTY[exam.difficulty]}</h2>
       <div className="c-corrections">
         {exam.questions.map((q, i) => (
-          <article key={q.numero} className="card c-correction preview pop-in" style={{ '--i': Math.min(i, 10) }}>
+          <article key={q.numero} className={`card c-correction preview pop-in ${removed.has(q.numero) ? 'removed' : ''}`} style={{ '--i': Math.min(i, 10), opacity: removed.has(q.numero) ? 0.45 : 1 }}>
             <div className="c-correction-head">
               <span className="c-q-num">Question {q.numero}</span>
               <span className="c-tag">{q.type === 'choix' ? 'QCM' : q.type === 'dictee' ? 'Dictée' : 'Réponse courte'}</span>
+              {draft && (
+                <button type="button" className="secondary-btn c-btn-sm" onClick={() => toggle(q.numero)}>
+                  {removed.has(q.numero) ? '↩︎ Garder' : '✕ Retirer'}
+                </button>
+              )}
             </div>
             {q.type === 'dictee' ? (
               <p className="c-dictation-expected">{q.texte}</p>
@@ -462,6 +523,18 @@ function ParentPreview({ exam, color }) {
           </article>
         ))}
       </div>
+
+      {draft && (
+        <div className="c-result-actions">
+          <button type="button" className="primary-btn" disabled={!!busy || kept < 3} onClick={publish}>
+            {busy === 'publish' ? 'Validation…' : `✅ Valider (${kept} question${kept > 1 ? 's' : ''})`}
+          </button>
+          <button type="button" className="secondary-btn" disabled={!!busy} onClick={regenerate}>🔄 D’autres questions</button>
+          <button type="button" className="secondary-btn danger-text" disabled={!!busy} onClick={remove}>Supprimer le brouillon</button>
+        </div>
+      )}
+      {draft && kept < 3 && <p className="error">Garde au moins 3 questions.</p>}
+      {error && <p className="error">{error}</p>}
     </main>
   );
 }

@@ -5,6 +5,7 @@ require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/lib.php';
 require __DIR__ . '/generate.php';
 require __DIR__ . '/catalogue.php';
+require __DIR__ . '/themes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -92,7 +93,10 @@ try {
             respond([
                 'role' => 'parent',
                 'parent' => ['email' => $parent['email']],
-                'children' => array_map(fn ($c) => public_child($c, true) + ['weeks' => child_weeks($db, (int) $c['id'])], $q->fetchAll()),
+                'children' => array_map(fn ($c) => public_child($c, true) + [
+                    'weeks' => child_weeks($db, (int) $c['id']),
+                    'themes' => child_themes($db, (int) $c['id'], true),
+                ], $q->fetchAll()),
                 'aiReady' => (config()['anthropic_api_key'] ?? '') !== '',
             ]);
         }
@@ -160,19 +164,7 @@ try {
             $child = child_of_parent($db, $parentId, $body['childId'] ?? 0);
             $date = valid_date($body['evaluationDate'] ?? null);
             $notes = str_param($body, 'notes', 1000);
-            $photos = $body['photos'] ?? null;
-            if (!is_array($photos) || !$photos) fail(400, 'Ajoute au moins une photo des fiches.');
-            if (count($photos) > MAX_PHOTOS) fail(400, 'Pas plus de ' . MAX_PHOTOS . ' photos à la fois.');
-            $clean = [];
-            foreach ($photos as $p) {
-                $type = $p['mediaType'] ?? '';
-                $data = $p['data'] ?? '';
-                if (!in_array($type, ['image/jpeg', 'image/png', 'image/webp'], true) || !is_string($data)
-                    || strlen($data) > MAX_PHOTO_BYTES * 4 / 3 || base64_decode($data, true) === false) {
-                    fail(400, 'Une des photos n’est pas une image valide.');
-                }
-                $clean[] = ['mediaType' => $type, 'data' => $data];
-            }
+            $clean = clean_photos($body['photos'] ?? null);
             set_time_limit(900);
             $week = generate_week($clean, date_label($date), $notes);
             $db->prepare("INSERT INTO pe_weeks (child_id, evaluation_date, data) VALUES (?, ?, ?)")
@@ -231,6 +223,16 @@ try {
         case 'exam_get':
         case 'exam_submit':
             handle_catalogue($db, $session, $body['action'], $body);
+
+        // ----- Évaluations sur un thème (texte libre ou photos) -----
+        case 'theme_create':
+        case 'theme_get':
+        case 'theme_delete':
+        case 'theme_exam_create':
+        case 'exam_publish':
+        case 'exam_regenerate':
+        case 'exam_delete':
+            handle_themes($db, $session, $body['action'], $body);
 
         default:
             fail(400, 'Action inconnue.');

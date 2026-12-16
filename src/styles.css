@@ -458,6 +458,26 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
   font: inherit; font-size: 1.3rem; padding: 12px 14px; border: 3px solid var(--line); border-radius: 14px; width: 100%; background: #fff;
 }
 .auth-card input:focus, .card input:focus, .big-input:focus { outline: none; border-color: var(--fr); }
+/* Listes déroulantes (matière, nombre de questions, difficulté) : même allure que les champs, flèche dessinée. */
+.card select {
+  font: inherit; font-size: 1.1rem; font-weight: 600; color: var(--ink);
+  width: 100%; min-height: 52px; padding: 10px 48px 10px 14px;
+  border: 3px solid var(--line); border-radius: 14px; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23e86f1f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 16px center; background-size: 14px 9px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  text-overflow: ellipsis;
+}
+.card select:hover { border-color: #ddcdb0; }
+.card select:focus { outline: none; border-color: var(--fr); box-shadow: 0 0 0 4px var(--fr-soft); }
+.card select:disabled { opacity: 0.6; cursor: not-allowed; }
+.card select option { font-weight: 500; }
+/* Nombre de questions et difficulté côte à côte quand la place le permet. */
+.field-row { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; }
+.field-row > div { display: grid; gap: 6px; align-content: start; }
+@media (max-width: 520px) { .field-row { grid-template-columns: 1fr; } }
 .password-field { position: relative; }
 .password-field input { padding-right: 56px; }
 .eye-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: none; font-size: 1.3rem; padding: 8px; }

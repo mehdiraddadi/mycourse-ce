@@ -50,7 +50,7 @@ export function LogoutModal({ offline, onConfirm, onCancel }) {
   );
 }
 
-export default function Home({ week, child, progress, offline, onStep, onLessons, onFree, onLogout, onBack }) {
+export default function Home({ week, child, progress, offline, onStep, onLessons, onFree, onLogout, onBack, backLabel = '← Mes matières' }) {
   const [askLogout, setAskLogout] = useState(false);
   const nextIndex = week.steps.findIndex((s) => !progress.sessions[s.id]?.done);
   const totalStars = week.steps.reduce((sum, s) => sum + (progress.sessions[s.id]?.stars ?? 0), 0);
@@ -63,7 +63,7 @@ export default function Home({ week, child, progress, offline, onStep, onLessons
 
   return (
     <main className="screen home">
-      {onBack && <button type="button" className="secondary-btn c-back-home" onClick={onBack}>← Mes matières</button>}
+      {onBack && <button type="button" className="secondary-btn c-back-home" onClick={onBack}>{backLabel}</button>}
       <header className="home-hero">
         <Piou size={110} mood={nextIndex === -1 ? 'cheer' : 'happy'} onClick={() => speak(greeting)} />
         <div>

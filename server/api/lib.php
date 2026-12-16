@@ -29,8 +29,8 @@ function db(): PDO
 
 function ensure_schema(PDO $db): void
 {
-    // pe_exams est la dernière table ajoutée : si elle existe, tout est installé.
-    if ($db->query("SHOW TABLES LIKE 'pe_exams'")->fetch()) {
+    // pe_themes est la dernière table ajoutée : si elle existe, tout est installé.
+    if ($db->query("SHOW TABLES LIKE 'pe_themes'")->fetch()) {
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -84,7 +84,7 @@ function ensure_schema(PDO $db): void
         child_id INT UNSIGNED NOT NULL,
         module_id VARCHAR(80) NOT NULL,
         difficulty VARCHAR(12) NOT NULL,
-        status ENUM('ready','done') NOT NULL DEFAULT 'ready',
+        status ENUM('draft','ready','done') NOT NULL DEFAULT 'ready',
         questions MEDIUMTEXT NOT NULL,
         answers TEXT NULL,
         results MEDIUMTEXT NULL,
@@ -94,6 +94,23 @@ function ensure_schema(PDO $db): void
         INDEX (child_id, module_id),
         FOREIGN KEY (child_id) REFERENCES pe_children(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Évaluations sur un thème (texte libre ou photos des fiches) : leurs examens ont module_id = « theme-<id> ».
+    $db->exec("CREATE TABLE IF NOT EXISTS pe_themes (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        child_id INT UNSIGNED NOT NULL,
+        title VARCHAR(120) NOT NULL,
+        emoji VARCHAR(16) NOT NULL,
+        subject VARCHAR(12) NOT NULL,
+        source ENUM('theme','photos') NOT NULL,
+        request TEXT NOT NULL,
+        content MEDIUMTEXT NULL,
+        evaluation_date DATE NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX (child_id),
+        FOREIGN KEY (child_id) REFERENCES pe_children(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Base créée avant les thèmes : un examen peut maintenant être un brouillon (relu par le parent avant l'enfant).
+    $db->exec("ALTER TABLE pe_exams MODIFY status ENUM('draft','ready','done') NOT NULL DEFAULT 'ready'");
 }
 
 function respond(array $data): void

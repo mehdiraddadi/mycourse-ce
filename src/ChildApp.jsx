@@ -7,7 +7,8 @@ import { DEFAULT_SETTINGS, loadLocal, markLessonSeen, normalizeProgress, recordS
 import { weekFromData } from './lib/weekFromData.js';
 import Catalogue, { isCatalogueRoute } from './catalogue/Catalogue.jsx';
 import { ChildHome } from './catalogue/screens.jsx';
-import { navigate, useRoute } from './lib/route.js';
+import { match, navigate, useRoute } from './lib/route.js';
+import Piou from './components/Piou.jsx';
 import Home, { LogoutModal } from './screens/Home.jsx';
 import Lesson from './screens/Lesson.jsx';
 import Lessons from './screens/Lessons.jsx';
@@ -29,17 +30,31 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
   const [init] = useState(() => initialState(child));
   // La semaine créée par le parent à partir des fiches ; sinon la semaine d'exemple.
   const [weekRecord, setWeekRecord] = useState(initialWeek);
-  const week = useMemo(() => (weekRecord ? weekFromData(weekRecord) : exampleWeek), [weekRecord]);
+  const route = useRoute();
+  // Révisions d'une évaluation sur un thème (#/theme/12/entrainement) : mêmes écrans que la semaine,
+  // avec les leçons et exercices du thème (progression rangée à part, sous l'identifiant « t12 »).
+  const themeId = match('/theme/:id/entrainement', route.path)?.id;
+  const [themeState, setThemeState] = useState({ id: null, record: null, error: '' });
+  useEffect(() => {
+    if (!themeId || themeState.id === themeId) return;
+    setThemeState({ id: themeId, record: null, error: '' });
+    api('theme_get', { themeId: Number(themeId) })
+      .then(({ theme }) => setThemeState({ id: themeId, record: theme.record ?? null, error: theme.record ? '' : 'Pas d’exercices pour cette évaluation.' }))
+      .catch((e) => setThemeState({ id: themeId, record: null, error: e.message }));
+  }, [themeId, themeState.id]);
+  const activeRecord = themeId ? (themeState.id === themeId ? themeState.record : null) : weekRecord;
+  const week = useMemo(() => (activeRecord ? weekFromData(activeRecord) : exampleWeek), [activeRecord]);
   const [progress, setProgress] = useState(init.progress);
   const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, ...child.settings });
   const [screen, setScreen] = useState({ name: 'home' });
   const [offline, setOffline] = useState(false);
   const [askLogout, setAskLogout] = useState(false);
-  const route = useRoute();
   const latest = useRef(init.progress);
   const sync = useRef({ version: init.version, dirty: init.dirty, rev: 0, inFlight: false });
 
   useEffect(() => setSlowVoice(settings.slowVoice), [settings.slowVoice]);
+  // Changer de semaine ou de thème ramène à son accueil.
+  useEffect(() => setScreen({ name: 'home' }), [route.path]);
 
   const keepLocal = useCallback(() => {
     const { version, dirty } = sync.current;
@@ -146,7 +161,16 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
 
   // Programme de CE1 : matières, modules, cours et examens.
   if (isCatalogueRoute(route.path)) return <Catalogue route={route} role="child" />;
-  if (route.path !== '/semaine') {
+  if (themeId && !activeRecord) {
+    return (
+      <main className="screen center">
+        <Piou size={110} mood={themeState.error ? 'oops' : 'think'} />
+        <p className={themeState.error ? 'error' : 'muted'}>{themeState.error || 'Chargement…'}</p>
+        {themeState.error && <button type="button" className="primary-btn" onClick={() => navigate(`/theme/${themeId}`)}>Retour</button>}
+      </main>
+    );
+  }
+  if (route.path !== '/semaine' && !themeId) {
     return (
       <>
         <ChildHome child={child} week={week} onLogout={() => setAskLogout(true)} />
@@ -202,7 +226,8 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
           onLessons={() => go({ name: 'lessons' })}
           onFree={() => startStep(freePracticeStep(week, weekProgress(latest.current, week.id)))}
           onLogout={logout}
-          onBack={() => navigate('/')}
+          onBack={() => navigate(themeId ? `/theme/${themeId}` : '/')}
+          backLabel={themeId ? '← Mon évaluation' : undefined}
         />
       );
   }

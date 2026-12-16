@@ -111,7 +111,7 @@ export function ChildHome({ child, week, onLogout }) {
   const greeting = GREETINGS[new Date().getDate() % GREETINGS.length];
   if (loading && !data) return <Loading />;
   if (error || !data) return <main className="screen"><ErrorBox error={error} onRetry={() => reload()} /></main>;
-  const { progress: p, subjects, pending, recent } = data;
+  const { progress: p, subjects, pending, recent, themes } = data;
   return (
     <main className="screen c-home">
       <header className="c-hello pop-in">
@@ -144,6 +144,24 @@ export function ChildHome({ child, week, onLogout }) {
       )}
 
       <PendingList items={pending} />
+
+      {themes?.length > 0 && (
+        <section className="c-section pop-in">
+          <h2 className="c-section-title">📝 Mes évaluations</h2>
+          <div className="c-list">
+            {themes.map((t) => (
+              <Link key={t.id} to={`/theme/${t.id}`} className="c-row card">
+                <span className="c-row-emoji">{t.emoji}</span>
+                <span className="c-row-main">
+                  <strong>{t.title}</strong>
+                  <small>{t.pending.length ? 'À faire' : `Meilleure note ${fmtScore(t.stats?.best)}/10`} · évaluation {t.evaluationLabel}</small>
+                </span>
+                {t.stats ? <Stars count={t.stats.stars} size="sm" /> : <span className="c-row-arrow">›</span>}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <h2 className="c-section-title">Mes matières</h2>
       <div className="c-subject-grid">
@@ -256,14 +274,15 @@ const EXAM_WORDS = [
 ];
 
 // Bouton « Nouvel examen » : Piou prépare l'examen (quelques secondes), puis on l'ouvre.
-export function useStartExam(moduleId) {
+// Pour une évaluation sur un thème (themeId), une nouvelle version sur le même thème.
+export function useStartExam(moduleId, themeId = null) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function start() {
     setBusy(true);
     setError('');
     try {
-      const { id } = await api('exam_create', { moduleId });
+      const { id } = themeId ? await api('theme_exam_create', { themeId }) : await api('exam_create', { moduleId });
       navigate(`/examen/${id}`);
     } catch (e) {
       setError(e.message);

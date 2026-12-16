@@ -152,8 +152,11 @@ PROMPT;
 // Appel à Claude
 // ---------------------------------------------------------------------------
 
-/** @param list<array{mediaType: string, data: string}> $photos */
-function generate_week(array $photos, string $evaluationLabel, string $notes): array
+/**
+ * @param list<array{mediaType: string, data: string}> $photos
+ * @param string $theme Sans photo : le thème choisi par le parent (ex. « Maths : les tables de 3 et 4 »).
+ */
+function generate_week(array $photos, string $evaluationLabel, string $notes, string $theme = ''): array
 {
     $apiKey = config()['anthropic_api_key'] ?? '';
     if ($apiKey === '') fail(503, 'La création par IA n’est pas encore configurée (clé API manquante).');
@@ -163,18 +166,45 @@ function generate_week(array $photos, string $evaluationLabel, string $notes): a
         $content[] = ['type' => 'text', 'text' => 'Photo ' . ($i + 1) . ' :'];
         $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => $photo['mediaType'], 'data' => $photo['data']]];
     }
-    $request = "Voici les fiches de la semaine. L’évaluation est prévue le $evaluationLabel.";
+    $request = $photos
+        ? "Voici les fiches de la semaine. L’évaluation est prévue le $evaluationLabel."
+        : "Il n’y a pas de fiche cette fois : le parent a choisi un thème de révision. L’évaluation est prévue le $evaluationLabel.\n"
+            . "Thème : $theme\n"
+            . "Prépare les leçons et les exercices de ce thème, conformes au programme officiel de CE1, avec les méthodes "
+            . "et le vocabulaire habituels en classe. Pas de dictée ni de texte de lecture, sauf si le thème en parle. "
+            . "« summary » dit au parent ce que tu as prévu.";
     if ($notes !== '') $request .= "\nPrécisions du parent : $notes";
-    $content[] = ['type' => 'text', 'text' => $request . "\nPrépare la semaine."];
+    $content[] = ['type' => 'text', 'text' => $request . ($photos ? "\nPrépare la semaine." : "\nPrépare les révisions.")];
 
     // Le schéma de la semaine est trop gros pour la sortie structurée de l'API (« compiled grammar is too large »,
     // même entièrement à plat) : il est donné dans le prompt, et clean_week revérifie toute la réponse.
-    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', strict: false, errors: [
+    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', strict: false, errors: $photos ? [
         'bad_request' => 'Les photos n’ont pas pu être lues. Essaie avec moins de photos, bien nettes.',
         'refusal' => 'L’IA n’a pas pu traiter ces photos. Essaie avec d’autres photos.',
         'max_tokens' => 'Trop de fiches d’un coup : essaie avec moins de photos.',
+    ] : [
+        'refusal' => 'L’IA n’a pas pu préparer ce thème. Essaie de le formuler autrement.',
+        'max_tokens' => 'Ce thème est trop vaste : essaie un thème plus précis.',
     ]);
     return clean_week($week);
+}
+
+/** Photos envoyées par la tablette du parent (déjà réduites par photos.js) : on vérifie que ce sont des images. */
+function clean_photos(mixed $photos): array
+{
+    if (!is_array($photos) || !$photos) fail(400, 'Ajoute au moins une photo des fiches.');
+    if (count($photos) > MAX_PHOTOS) fail(400, 'Pas plus de ' . MAX_PHOTOS . ' photos à la fois.');
+    $clean = [];
+    foreach ($photos as $p) {
+        $type = $p['mediaType'] ?? '';
+        $data = $p['data'] ?? '';
+        if (!in_array($type, ['image/jpeg', 'image/png', 'image/webp'], true) || !is_string($data)
+            || strlen($data) > MAX_PHOTO_BYTES * 4 / 3 || base64_decode($data, true) === false) {
+            fail(400, 'Une des photos n’est pas une image valide.');
+        }
+        $clean[] = ['mediaType' => $type, 'data' => $data];
+    }
+    return $clean;
 }
 
 // ---------------------------------------------------------------------------
