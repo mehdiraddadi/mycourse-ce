@@ -6,7 +6,7 @@ import { setSlowVoice, stopSpeaking } from './lib/speech.js';
 import { DEFAULT_SETTINGS, loadLocal, markLessonSeen, normalizeProgress, recordSession, saveLocal, weekProgress, withWeekProgress } from './lib/storage.js';
 import { weekFromData } from './lib/weekFromData.js';
 import Catalogue, { isCatalogueRoute } from './catalogue/Catalogue.jsx';
-import { ChildHome } from './catalogue/screens.jsx';
+import { ChildHome, WeeksHistory } from './catalogue/screens.jsx';
 import { match, navigate, useRoute } from './lib/route.js';
 import Piou from './components/Piou.jsx';
 import Home, { LogoutModal } from './screens/Home.jsx';
@@ -175,6 +175,7 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
       </main>
     );
   }
+  if (route.path === '/semaines') return <WeeksHistory weeks={weekRecords} currentWeekId={weekRecord?.id} />;
   if (route.path !== '/semaine' && !themeId) {
     return (
       <>
@@ -231,8 +232,8 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
           onLessons={() => go({ name: 'lessons' })}
           onFree={() => startStep(freePracticeStep(week, weekProgress(latest.current, week.id)))}
           onLogout={logout}
-          onBack={() => navigate(themeId ? `/theme/${themeId}` : '/')}
-          backLabel={themeId ? '← Mon évaluation' : undefined}
+          onBack={() => navigate(themeId ? `/theme/${themeId}` : chosenWeekId ? '/semaines' : '/')}
+          backLabel={themeId ? '← Mon évaluation' : chosenWeekId ? '← Mes semaines' : undefined}
         />
       );
   }

@@ -144,25 +144,14 @@ export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) 
       )}
 
       {weeks.length > 1 && (
-        <section className="c-section pop-in">
-          <h2 className="c-section-title">🗂️ Toutes mes semaines</h2>
-          <div className="c-list">
-            {weeks.map((w) => (
-              <Link key={w.id} to={w.id === currentWeekId ? '/semaine' : `/semaine?id=${w.id}`} className="c-row card">
-                <span className="c-row-emoji">{w.id === currentWeekId ? '📅' : '📘'}</span>
-                <span className="c-row-main">
-                  <strong>{w.title}{w.id === currentWeekId ? ' · en cours' : ''}</strong>
-                  <small>
-                    Évaluation {w.evaluationLabel} · préparée le {new Date(w.createdAt.replace(' ', 'T')).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}
-                    {' à '}{new Date(w.createdAt.replace(' ', 'T')).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                  </small>
-                  {w.data?.summary && <small>{w.data.summary}</small>}
-                </span>
-                <span className="c-row-arrow">›</span>
-              </Link>
-            ))}
-          </div>
-        </section>
+        <Link to="/semaines" className="card c-week-link pop-in" style={{ '--i': 2 }}>
+          <span className="c-row-emoji">🗂️</span>
+          <span className="c-row-main">
+            <strong>Toutes mes semaines</strong>
+            <small>{weeks.length} semaines préparées par ton parent</small>
+          </span>
+          <span className="c-row-arrow">›</span>
+        </Link>
       )}
 
       <PendingList items={pending} />
@@ -201,6 +190,35 @@ export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) 
           <p className="bubble">Choisis une matière, lis le cours, puis passe ton premier examen !</p>
         </div>
       )}
+    </main>
+  );
+}
+
+// ---------- Historique des semaines de classe ----------
+
+const fmtCreated = (createdAt) => {
+  const d = new Date(createdAt.replace(' ', 'T'));
+  return `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+export function WeeksHistory({ weeks = [], currentWeekId }) {
+  return (
+    <main className="screen c-home">
+      <TopBar title="Toutes mes semaines" />
+      {weeks.length === 0 && <p className="muted">Pas encore de semaine préparée.</p>}
+      <div className="c-list">
+        {weeks.map((w, i) => (
+          <Link key={w.id} to={w.id === currentWeekId ? '/semaine' : `/semaine?id=${w.id}`} className="c-row card pop-in" style={{ '--i': i }}>
+            <span className="c-row-emoji">{w.id === currentWeekId ? '📅' : '📘'}</span>
+            <span className="c-row-main">
+              <strong>{w.title}{w.id === currentWeekId ? ' · en cours' : ''}</strong>
+              <small>Évaluation {w.evaluationLabel} · préparée le {fmtCreated(w.createdAt)}</small>
+              {w.data?.summary && <small>{w.data.summary}</small>}
+            </span>
+            <span className="c-row-arrow">›</span>
+          </Link>
+        ))}
+      </div>
     </main>
   );
 }
