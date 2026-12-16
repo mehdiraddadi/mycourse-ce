@@ -563,7 +563,7 @@ function exam_for_session(PDO $db, ?array $session, mixed $examId): array
     // Un brouillon (évaluation sur un thème pas encore validée par le parent) reste invisible pour l'enfant.
     $mine = $row && ($session['role'] === 'child'
         ? (int) $row['child_id'] === (int) $session['user_id'] && $row['status'] !== 'draft'
-        : (int) $row['parent_id'] === (int) $session['user_id']);
+        : $session['role'] === 'parent' && parent_has_child($db, (int) $session['user_id'], (int) $row['child_id']));
     if (!$mine) fail(404, 'Examen introuvable.');
     return $row;
 }

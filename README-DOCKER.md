@@ -94,10 +94,17 @@ Au premier lancement, la construction de l'image prend quelques minutes, Caddy o
 
 1. Ouvrir `https://212-227-213-85.sslip.io` → « Je suis un parent » → « Créer un compte ».
 2. Créer les comptes des enfants.
-3. **Fermer les inscriptions** : sur le serveur, mettre `SIGNUP_OPEN=false` dans `/var/www/mycourse-ce/.env`, puis
-   ```bash
-   cd /var/www/mycourse-ce && docker compose up -d
-   ```
+3. **Fermer les inscriptions** : ouvrir `https://212-227-213-85.sslip.io/admin` (mot de passe `ADMIN_PASSWORD` du `.env`)
+   et décocher « Autoriser la création de nouveaux comptes parent ».
+
+### Espace admin (`/admin`)
+
+Il faut d'abord mettre `ADMIN_PASSWORD=…` dans `/var/www/mycourse-ce/.env`, puis `docker compose up -d`.
+Depuis `/admin`, on peut :
+- ouvrir ou fermer la création de comptes parent ;
+- changer l'e-mail ou le mot de passe d'un parent (un nouveau mot de passe déconnecte ses appareils) ;
+- créer un compte parent (même quand les inscriptions sont fermées) et le supprimer ;
+- associer les mêmes enfants à deux parents (père et mère) : chacun les voit et les gère depuis son compte.
 
 ### Mettre à jour le site
 

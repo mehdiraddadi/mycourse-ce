@@ -9,4 +9,5 @@ return [
     'db_pass' => $env('DB_PASSWORD'),
     'anthropic_api_key' => $env('ANTHROPIC_API_KEY'),
     'signup_open' => filter_var($env('SIGNUP_OPEN', 'true'), FILTER_VALIDATE_BOOLEAN),
+    'admin_password' => $env('ADMIN_PASSWORD'),
 ];

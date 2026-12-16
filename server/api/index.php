@@ -6,6 +6,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/generate.php';
 require __DIR__ . '/catalogue.php';
 require __DIR__ . '/themes.php';
+require __DIR__ . '/admin.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -23,14 +24,11 @@ try {
     switch ($body['action'] ?? '') {
         // ----- Parent -----
         case 'parent_signup': {
-            if (!(config()['signup_open'] ?? false)) fail(403, 'Les inscriptions sont fermées.');
+            if (!signup_open($db)) fail(403, 'Les inscriptions sont fermées.');
             check_rate_limit($db);
-            $email = strtolower(str_param($body, 'email', 190));
+            $email = valid_parent_email(str_param($body, 'email', 190));
             $password = str_param($body, 'password', 200);
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail(400, 'Adresse e-mail invalide.');
-            if (mb_strlen($password) < 8 || !preg_match('/[a-z]/i', $password) || !preg_match('/\d/', $password)) {
-                fail(400, 'Mot de passe trop simple : au moins 8 caractères, des lettres et un chiffre.');
-            }
+            valid_parent_password($password);
             $q = $db->prepare("SELECT 1 FROM pe_parents WHERE email = ?");
             $q->execute([$email]);
             if ($q->fetch()) fail(409, 'Un compte existe déjà avec cette adresse.');
@@ -39,6 +37,9 @@ try {
             $id = (int) $db->lastInsertId();
             respond(['token' => create_session($db, 'parent', $id)]);
         }
+
+        case 'signup_status':
+            respond(['signupOpen' => signup_open($db)]);
 
         case 'parent_login': {
             check_rate_limit($db);
@@ -79,16 +80,18 @@ try {
         case 'me': {
             if (!$session) fail(401, 'Tu n’es plus connecté. Reconnecte-toi.');
             $id = (int) $session['user_id'];
+            if ($session['role'] === 'admin') respond(['role' => 'admin']);
             if ($session['role'] === 'child') {
                 $q = $db->prepare("SELECT * FROM pe_children WHERE id = ?");
                 $q->execute([$id]);
                 $child = $q->fetch() ?: fail(401, 'Ce compte n’existe plus.');
-                respond(['role' => 'child', 'child' => public_child($child, true), 'week' => current_week($db, $id)]);
+                // Toutes les semaines (la plus récente d'abord) : l'enfant peut revoir les précédentes.
+                respond(['role' => 'child', 'child' => public_child($child, true), 'week' => current_week($db, $id), 'weeks' => child_weeks($db, $id)]);
             }
             $q = $db->prepare("SELECT email FROM pe_parents WHERE id = ?");
             $q->execute([$id]);
             $parent = $q->fetch() ?: fail(401, 'Ce compte n’existe plus.');
-            $q = $db->prepare("SELECT * FROM pe_children WHERE parent_id = ? ORDER BY id");
+            $q = $db->prepare("SELECT c.* FROM pe_children c JOIN pe_parent_children pc ON pc.child_id = c.id WHERE pc.parent_id = ? ORDER BY c.id");
             $q->execute([$id]);
             respond([
                 'role' => 'parent',
@@ -108,12 +111,14 @@ try {
             $password = str_param($body, 'password', 200);
             if ($firstName === '') fail(400, 'Écris le prénom de ton enfant.');
             valid_child_password($password);
-            $q = $db->prepare("SELECT COUNT(*) FROM pe_children WHERE parent_id = ?");
+            $q = $db->prepare("SELECT COUNT(*) FROM pe_parent_children WHERE parent_id = ?");
             $q->execute([$parentId]);
             if ((int) $q->fetchColumn() >= MAX_CHILDREN) fail(400, 'Nombre maximum d’enfants atteint.');
             $username = make_username($db, $firstName);
             $db->prepare("INSERT INTO pe_children (parent_id, first_name, username, password_hash) VALUES (?, ?, ?, ?)")
                 ->execute([$parentId, $firstName, $username, password_hash($password, PASSWORD_DEFAULT)]);
+            $db->prepare("INSERT INTO pe_parent_children (parent_id, child_id) VALUES (?, ?)")
+                ->execute([$parentId, (int) $db->lastInsertId()]);
             respond(['username' => $username]);
         }
 
@@ -235,6 +240,7 @@ try {
             handle_themes($db, $session, $body['action'], $body);
 
         default:
+            if (str_starts_with((string) ($body['action'] ?? ''), 'admin_')) handle_admin($db, $session, $body['action'], $body);
             fail(400, 'Action inconnue.');
     }
 } catch (Throwable $e) {

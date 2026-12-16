@@ -26,11 +26,15 @@ function initialState(child) {
   return { progress: normalizeProgress(child.progress), version: serverVersion, dirty: false };
 }
 
-export default function ChildApp({ child, week: initialWeek, onLogout, onExpired }) {
+export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks, onLogout, onExpired }) {
   const [init] = useState(() => initialState(child));
   // La semaine créée par le parent à partir des fiches ; sinon la semaine d'exemple.
   const [weekRecord, setWeekRecord] = useState(initialWeek);
+  // Toutes les semaines créées par le parent : l'enfant peut rouvrir une semaine précédente (#/semaine?id=w12).
+  const [weekRecords, setWeekRecords] = useState(initialWeeks ?? []);
   const route = useRoute();
+  const chosenWeekId = route.path === '/semaine' ? route.query.id : undefined;
+  const chosenWeek = chosenWeekId ? weekRecords.find((w) => w.id === chosenWeekId) : null;
   // Révisions d'une évaluation sur un thème (#/theme/12/entrainement) : mêmes écrans que la semaine,
   // avec les leçons et exercices du thème (progression rangée à part, sous l'identifiant « t12 »).
   const themeId = match('/theme/:id/entrainement', route.path)?.id;
@@ -42,7 +46,7 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
       .then(({ theme }) => setThemeState({ id: themeId, record: theme.record ?? null, error: theme.record ? '' : 'Pas d’exercices pour cette évaluation.' }))
       .catch((e) => setThemeState({ id: themeId, record: null, error: e.message }));
   }, [themeId, themeState.id]);
-  const activeRecord = themeId ? (themeState.id === themeId ? themeState.record : null) : weekRecord;
+  const activeRecord = themeId ? (themeState.id === themeId ? themeState.record : null) : chosenWeek ?? weekRecord;
   const week = useMemo(() => (activeRecord ? weekFromData(activeRecord) : exampleWeek), [activeRecord]);
   const [progress, setProgress] = useState(init.progress);
   const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, ...child.settings });
@@ -54,7 +58,7 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
 
   useEffect(() => setSlowVoice(settings.slowVoice), [settings.slowVoice]);
   // Changer de semaine ou de thème ramène à son accueil.
-  useEffect(() => setScreen({ name: 'home' }), [route.path]);
+  useEffect(() => setScreen({ name: 'home' }), [route.path, chosenWeekId]);
 
   const keepLocal = useCallback(() => {
     const { version, dirty } = sync.current;
@@ -105,6 +109,7 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
       if (me.role !== 'child') return;
       setSettings({ ...DEFAULT_SETTINGS, ...me.child.settings });
       setWeekRecord((current) => (JSON.stringify(current) === JSON.stringify(me.week) ? current : me.week));
+      setWeekRecords((current) => (JSON.stringify(current) === JSON.stringify(me.weeks ?? []) ? current : me.weeks ?? []));
       const serverVersion = me.child.progressUpdatedAt ?? 0;
       if (serverVersion !== sync.current.version && !sync.current.dirty) {
         sync.current.version = serverVersion;
@@ -173,7 +178,7 @@ export default function ChildApp({ child, week: initialWeek, onLogout, onExpired
   if (route.path !== '/semaine' && !themeId) {
     return (
       <>
-        <ChildHome child={child} week={week} onLogout={() => setAskLogout(true)} />
+        <ChildHome child={child} week={week} weeks={weekRecords} currentWeekId={weekRecord?.id} onLogout={() => setAskLogout(true)} />
         {askLogout && <LogoutModal offline={offline} onConfirm={logout} onCancel={() => setAskLogout(false)} />}
       </>
     );

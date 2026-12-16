@@ -106,7 +106,7 @@ export function ExamRows({ exams, childId, showModule = false }) {
   );
 }
 
-export function ChildHome({ child, week, onLogout }) {
+export function ChildHome({ child, week, weeks = [], currentWeekId, onLogout }) {
   const { data, error, loading, reload } = useApi('home', {}, []);
   const greeting = GREETINGS[new Date().getDate() % GREETINGS.length];
   if (loading && !data) return <Loading />;
@@ -141,6 +141,28 @@ export function ChildHome({ child, week, onLogout }) {
           </span>
           <span className="c-row-arrow">›</span>
         </Link>
+      )}
+
+      {weeks.length > 1 && (
+        <section className="c-section pop-in">
+          <h2 className="c-section-title">🗂️ Toutes mes semaines</h2>
+          <div className="c-list">
+            {weeks.map((w) => (
+              <Link key={w.id} to={w.id === currentWeekId ? '/semaine' : `/semaine?id=${w.id}`} className="c-row card">
+                <span className="c-row-emoji">{w.id === currentWeekId ? '📅' : '📘'}</span>
+                <span className="c-row-main">
+                  <strong>{w.title}{w.id === currentWeekId ? ' · en cours' : ''}</strong>
+                  <small>
+                    Évaluation {w.evaluationLabel} · préparée le {new Date(w.createdAt.replace(' ', 'T')).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}
+                    {' à '}{new Date(w.createdAt.replace(' ', 'T')).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                  </small>
+                  {w.data?.summary && <small>{w.data.summary}</small>}
+                </span>
+                <span className="c-row-arrow">›</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       <PendingList items={pending} />

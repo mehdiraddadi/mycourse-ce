@@ -25,9 +25,9 @@ COPY docker/apache.conf /etc/apache2/conf-enabled/zz-premier-envol.conf
 WORKDIR /var/www/html
 COPY --chown=www-data:www-data --from=front /app/dist/ ./
 COPY --chown=www-data:www-data --from=vendor /app/vendor ./vendor
-COPY --chown=www-data:www-data server/api/index.php server/api/lib.php server/api/generate.php server/api/catalogue.php server/api/themes.php server/api/programme.php server/api/.htaccess ./api/
+COPY --chown=www-data:www-data server/api/index.php server/api/lib.php server/api/generate.php server/api/catalogue.php server/api/themes.php server/api/admin.php server/api/programme.php server/api/.htaccess ./api/
 COPY --chown=www-data:www-data docker/config.docker.php ./api/config.php
 # Dans Docker, c'est Caddy qui passe en HTTPS : Apache ne redirige pas (sinon boucle, et pas de HTTP en local).
-RUN sed -i '/^RewriteEngine\|^RewriteCond\|^RewriteRule/d' .htaccess
+RUN sed -i '/^RewriteCond %{HTTPS}/d; /^RewriteRule \^ https/d' .htaccess
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -fsS http://localhost/ >/dev/null || exit 1

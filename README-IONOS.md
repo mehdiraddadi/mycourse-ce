@@ -86,7 +86,8 @@ Le mot de passe SSH est demandé pendant l'envoi.
 1. Ouvre `https://envol.mondomaine.fr` → « Je suis un parent » → « Créer un compte ».
 2. Crée les comptes des enfants.
 3. **Ferme les inscriptions** pour que personne d'autre ne puisse créer de compte :
-   mets `'signup_open' => false` dans `server/config.ionos.php`, puis relance `./deploy.sh`.
+   mets un `'admin_password'` dans `server/config.ionos.php`, relance `./deploy.sh`, puis ouvre `/admin`
+   et décoche « Autoriser la création de nouveaux comptes parent ».
 
 ## Mettre à jour le site
 

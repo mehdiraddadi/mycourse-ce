@@ -3,6 +3,10 @@ RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+# /admin ouvre l'espace admin de l'appli (#/admin).
+RewriteCond %{REQUEST_URI} ^(.*/)admin/?$
+RewriteRule ^admin/?$ %1#/admin [R=302,NE,L]
+
 # La page d'accueil n'est jamais gardée en cache : la tablette voit toujours la dernière version.
 <FilesMatch "\.(html|webmanifest)$">
   Header set Cache-Control "no-cache"

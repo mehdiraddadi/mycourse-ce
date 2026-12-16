@@ -6,6 +6,7 @@ import Piou from './components/Piou.jsx';
 import { api, getToken, setToken } from './lib/api.js';
 import { ChildLogin, ParentLogin, Welcome } from './screens/Auth.jsx';
 import ParentApp from './screens/Parent.jsx';
+import AdminApp from './screens/Admin.jsx';
 
 // Le compte enfant est gardé sur la tablette pour pouvoir réviser même sans internet.
 const ME_KEY = 'premier-envol-me';
@@ -14,7 +15,7 @@ function cacheMe(me) {
   try {
     if (me?.role === 'child') {
       const { progress, ...child } = me.child;
-      localStorage.setItem(ME_KEY, JSON.stringify({ role: 'child', child, week: me.week }));
+      localStorage.setItem(ME_KEY, JSON.stringify({ role: 'child', child, week: me.week, weeks: me.weeks ?? [] }));
     } else {
       localStorage.removeItem(ME_KEY);
     }
@@ -88,6 +89,9 @@ export default function App() {
     setAuth({ status: 'out' });
   }, []);
 
+  // L'espace admin a sa propre connexion, indépendante du compte parent ou enfant de l'appareil.
+  if (route.path === '/admin') return <AdminApp />;
+
   switch (auth.status) {
     case 'loading':
       return (
@@ -105,7 +109,7 @@ export default function App() {
         </main>
       );
     case 'child':
-      return <ChildApp key={auth.me.child.id} child={auth.me.child} week={auth.me.week ?? null} onLogout={logout} onExpired={expired} />;
+      return <ChildApp key={auth.me.child.id} child={auth.me.child} week={auth.me.week ?? null} weeks={auth.me.weeks ?? []} onLogout={logout} onExpired={expired} />;
     case 'parent':
       if (isCatalogueRoute(route.path)) return <Catalogue route={route} role="parent" />;
       return <ParentApp me={auth.me} onRefresh={refresh} onLogout={logout} />;

@@ -13,6 +13,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Renseigne DB_PASSWORD dans .env}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SIGNUP_OPEN: ${SIGNUP_OPEN:-true}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

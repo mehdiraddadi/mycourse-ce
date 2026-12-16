@@ -29,8 +29,8 @@ function db(): PDO
 
 function ensure_schema(PDO $db): void
 {
-    // pe_themes est la dernière table ajoutée : si elle existe, tout est installé.
-    if ($db->query("SHOW TABLES LIKE 'pe_themes'")->fetch()) {
+    // pe_settings est la dernière table ajoutée : si elle existe, tout est installé.
+    if ($db->query("SHOW TABLES LIKE 'pe_settings'")->fetch()) {
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -111,6 +111,46 @@ function ensure_schema(PDO $db): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // Base créée avant les thèmes : un examen peut maintenant être un brouillon (relu par le parent avant l'enfant).
     $db->exec("ALTER TABLE pe_exams MODIFY status ENUM('draft','ready','done') NOT NULL DEFAULT 'ready'");
+    // Plusieurs parents (père et mère) peuvent suivre les mêmes enfants.
+    // pe_children.parent_id reste le parent « principal » ; les droits passent par cette table.
+    $db->exec("CREATE TABLE IF NOT EXISTS pe_parent_children (
+        parent_id INT UNSIGNED NOT NULL,
+        child_id INT UNSIGNED NOT NULL,
+        PRIMARY KEY (parent_id, child_id),
+        INDEX (child_id),
+        FOREIGN KEY (parent_id) REFERENCES pe_parents(id) ON DELETE CASCADE,
+        FOREIGN KEY (child_id) REFERENCES pe_children(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("INSERT IGNORE INTO pe_parent_children (parent_id, child_id) SELECT parent_id, id FROM pe_children");
+    $db->exec("ALTER TABLE pe_sessions MODIFY role ENUM('parent','child','admin') NOT NULL");
+    // Réglages modifiables depuis l'espace admin (ex. : inscriptions ouvertes).
+    $db->exec("CREATE TABLE IF NOT EXISTS pe_settings (
+        name VARCHAR(60) PRIMARY KEY,
+        value TEXT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// ---------- Réglages ----------
+
+function setting(PDO $db, string $name): ?string
+{
+    $q = $db->prepare("SELECT value FROM pe_settings WHERE name = ?");
+    $q->execute([$name]);
+    $v = $q->fetchColumn();
+    return $v === false ? null : (string) $v;
+}
+
+function set_setting(PDO $db, string $name, string $value): void
+{
+    $db->prepare("INSERT INTO pe_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
+        ->execute([$name, $value]);
+}
+
+// Tant que l'admin n'a rien choisi, c'est la configuration (SIGNUP_OPEN) qui décide.
+function signup_open(PDO $db): bool
+{
+    $v = setting($db, 'signup_open');
+    return $v === null ? (bool) (config()['signup_open'] ?? false) : $v === '1';
 }
 
 function respond(array $data): void
@@ -201,9 +241,30 @@ function make_username(PDO $db, string $firstName): string
     return $base . random_int(1000, 9999);
 }
 
+function valid_parent_email(string $email): string
+{
+    $email = strtolower($email);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail(400, 'Adresse e-mail invalide.');
+    return $email;
+}
+
+function valid_parent_password(string $password): void
+{
+    if (mb_strlen($password) < 8 || !preg_match('/[a-z]/i', $password) || !preg_match('/\d/', $password)) {
+        fail(400, 'Mot de passe trop simple : au moins 8 caractères, des lettres et un chiffre.');
+    }
+}
+
+function parent_has_child(PDO $db, int $parentId, int $childId): bool
+{
+    $q = $db->prepare("SELECT 1 FROM pe_parent_children WHERE parent_id = ? AND child_id = ?");
+    $q->execute([$parentId, $childId]);
+    return (bool) $q->fetch();
+}
+
 function child_of_parent(PDO $db, int $parentId, mixed $childId): array
 {
-    $q = $db->prepare("SELECT * FROM pe_children WHERE id = ? AND parent_id = ?");
+    $q = $db->prepare("SELECT c.* FROM pe_children c JOIN pe_parent_children pc ON pc.child_id = c.id WHERE c.id = ? AND pc.parent_id = ?");
     $q->execute([(int) $childId, $parentId]);
     $child = $q->fetch();
     if (!$child) fail(404, 'Enfant introuvable.');
@@ -247,7 +308,7 @@ function public_week(array $w, bool $withData = true): array
 
 function week_of_parent(PDO $db, int $parentId, mixed $weekId): array
 {
-    $q = $db->prepare("SELECT w.* FROM pe_weeks w JOIN pe_children c ON c.id = w.child_id WHERE w.id = ? AND c.parent_id = ?");
+    $q = $db->prepare("SELECT w.* FROM pe_weeks w JOIN pe_parent_children pc ON pc.child_id = w.child_id WHERE w.id = ? AND pc.parent_id = ?");
     $q->execute([(int) $weekId, $parentId]);
     $week = $q->fetch();
     if (!$week) fail(404, 'Semaine introuvable.');

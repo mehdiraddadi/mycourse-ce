@@ -223,7 +223,7 @@ function theme_for_session(PDO $db, ?array $session, mixed $themeId): array
     $row = $q->fetch();
     $mine = $row && ($session['role'] === 'child'
         ? (int) $row['child_id'] === (int) $session['user_id']
-        : (int) $row['parent_id'] === (int) $session['user_id']);
+        : $session['role'] === 'parent' && parent_has_child($db, (int) $session['user_id'], (int) $row['child_id']));
     if (!$mine) fail(404, 'Évaluation introuvable.');
     return $row;
 }
@@ -252,7 +252,7 @@ function create_theme_exam(PDO $db, array $theme, string $status): int
 
 function parent_exam(PDO $db, int $parentId, mixed $examId): array
 {
-    $q = $db->prepare("SELECT e.* FROM pe_exams e JOIN pe_children c ON c.id = e.child_id WHERE e.id = ? AND c.parent_id = ?");
+    $q = $db->prepare("SELECT e.* FROM pe_exams e JOIN pe_parent_children pc ON pc.child_id = e.child_id WHERE e.id = ? AND pc.parent_id = ?");
     $q->execute([(int) $examId, $parentId]);
     $row = $q->fetch();
     if (!$row) fail(404, 'Examen introuvable.');

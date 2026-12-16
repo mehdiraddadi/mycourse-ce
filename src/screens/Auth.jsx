@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Piou from '../components/Piou.jsx';
 import { api } from '../lib/api.js';
 import { TopBar } from './Lessons.jsx';
@@ -40,7 +40,7 @@ function useSubmit(onToken) {
   return { busy, error, setError, submit };
 }
 
-export function PasswordInput({ value, onChange, autoComplete, placeholder, id }) {
+export function PasswordInput({ value, onChange, autoComplete, placeholder, id, required = true }) {
   const [shown, setShown] = useState(false);
   return (
     <div className="password-field">
@@ -54,7 +54,7 @@ export function PasswordInput({ value, onChange, autoComplete, placeholder, id }
         autoCorrect="off"
         spellCheck={false}
         placeholder={placeholder}
-        required
+        required={required}
       />
       <button type="button" className="eye-btn" onClick={() => setShown(!shown)} aria-label={shown ? 'Cacher le mot de passe' : 'Afficher le mot de passe'}>
         {shown ? '🙈' : '👁️'}
@@ -108,7 +108,12 @@ export function ParentLogin({ onToken, onBack }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const { busy, error, setError, submit } = useSubmit(onToken);
-  const signup = mode === 'signup';
+  // L'admin peut fermer les inscriptions : l'onglet « Créer un compte » disparaît alors.
+  const [signupOpen, setSignupOpen] = useState(false);
+  useEffect(() => {
+    api('signup_status').then((r) => setSignupOpen(Boolean(r.signupOpen))).catch(() => {});
+  }, []);
+  const signup = signupOpen && mode === 'signup';
 
   function onSubmit(e) {
     e.preventDefault();
@@ -125,10 +130,12 @@ export function ParentLogin({ onToken, onBack }) {
       <form className="auth-card parent-auth" onSubmit={onSubmit}>
         <h2>{signup ? 'Créer un compte parent' : 'Espace parent'}</h2>
         <p className="muted">Suis les progrès et crée les comptes de tes enfants.</p>
-        <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={!signup} className={!signup ? 'on' : ''} onClick={() => { setMode('login'); setError(''); }}>Se connecter</button>
-          <button type="button" role="tab" aria-selected={signup} className={signup ? 'on' : ''} onClick={() => { setMode('signup'); setError(''); }}>Créer un compte</button>
-        </div>
+        {signupOpen && (
+          <div className="tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={!signup} className={!signup ? 'on' : ''} onClick={() => { setMode('login'); setError(''); }}>Se connecter</button>
+            <button type="button" role="tab" aria-selected={signup} className={signup ? 'on' : ''} onClick={() => { setMode('signup'); setError(''); }}>Créer un compte</button>
+          </div>
+        )}
         <label htmlFor="parent-email">E-mail</label>
         <input id="parent-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         <label htmlFor="parent-password">Mot de passe</label>

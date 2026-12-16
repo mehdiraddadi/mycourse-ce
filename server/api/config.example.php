@@ -9,6 +9,8 @@ return [
     'db_pass' => '',
     // Clé API Claude (console.anthropic.com > API keys) pour créer les semaines à partir des photos.
     'anthropic_api_key' => '',
-    // Passer à false une fois ton compte parent créé, pour que personne d'autre ne puisse s'inscrire.
+    // Valeur de départ : ensuite, l'espace admin (#/admin) permet d'ouvrir ou fermer les inscriptions.
     'signup_open' => true,
+    // Mot de passe de l'espace admin (#/admin). Vide = espace admin désactivé.
+    'admin_password' => '',
 ];
