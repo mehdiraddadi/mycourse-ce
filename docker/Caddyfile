@@ -1,4 +1,14 @@
-# HTTPS automatique (Let's Encrypt) pour le domaine donné dans .env (DOMAIN).
+# HTTPS automatique (Let's Encrypt) pour l'adresse donnée dans .env (DOMAIN).
+#   - Un nom de domaine (ou sslip.io) : certificat classique de 90 jours (ACME_PROFILE=classic, par défaut).
+#   - Une adresse IP (DOMAIN=212.227.213.85) : Let's Encrypt n'accepte que des certificats de 6 jours,
+#     il faut ACME_PROFILE=shortlived. Caddy les renouvelle tout seul.
+#   - DOMAIN=:80 : HTTP simple, sans certificat (l'option ci-dessous ne sert alors pas).
+{
+	cert_issuer acme {
+		profile {$ACME_PROFILE:classic}
+	}
+}
+
 {$DOMAIN} {
 	encode gzip zstd
 	request_body {

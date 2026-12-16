@@ -50,6 +50,10 @@ Caddy obtient avec lui un vrai certificat HTTPS (Let's Encrypt) : les mots de pa
 et l'appli peut être installée sur l'écran d'accueil de la tablette.
 - Pour du HTTP simple sur `http://212.227.213.85` (sans chiffrement, déconseillé) : `DOMAIN=:80` dans `.env`.
 - Avec un vrai domaine plus tard : `DOMAIN=envol.mondomaine.fr` + un enregistrement DNS A vers l'IP, puis `docker compose up -d`.
+- HTTPS directement sur l'IP (`https://212.227.213.85`) : `DOMAIN=212.227.213.85` et `ACME_PROFILE=shortlived` dans `.env`,
+  puis `docker compose pull caddy && docker compose up -d --force-recreate caddy`.
+  Let's Encrypt ne donne pour une IP que des certificats de 6 jours (renouvelés tout seuls par Caddy, version 2.10 ou plus).
+  Si `docker compose logs caddy` montre une erreur de certificat, remettre l'adresse sslip.io et `ACME_PROFILE=classic`.
 
 ### 1. Préparer le serveur (une seule fois)
 
