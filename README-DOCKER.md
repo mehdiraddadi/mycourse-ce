@@ -40,7 +40,8 @@ Pour modifier le code avec rechargement immédiat dans le navigateur, `npm run d
 
 ## B. Sur le serveur IONOS (212.227.213.85)
 
-Le projet est installé dans **`/var/www/premier-envol`** sur le serveur (modifiable avec `VPS_DIR`).
+Le projet est **cloné avec git** dans **`/var/www/mycourse-ce`** sur le serveur (dépôt `git@github.com:mehdiraddadi/mycourse-ce.git`).
+Le serveur récupère le code depuis GitHub : pour déployer une modification, il faut d'abord la **commiter et la pousser**.
 
 ### Pas de nom de domaine ?
 
@@ -60,46 +61,68 @@ et l'appli peut être installée sur l'écran d'accueil de la tablette.
    curl -fsSL https://get.docker.com | sh
    ```
    Si Apache ou nginx est déjà installé sur le serveur, il occupe les ports 80/443 : l'arrêter
-   (`systemctl disable --now apache2` ou `nginx`), car Caddy en a besoin.
-3. Créer le fichier de configuration :
+   (`systemctl disable --now apache2` ou `nginx`), car Caddy en a besoin. Pour voir qui les occupe : `ss -tlnp | grep -E ':(80|443) '`.
+3. Cloner le projet (si ce n'est pas déjà fait). Le serveur doit pouvoir lire le dépôt GitHub
+   (clé SSH du serveur ajoutée en *Deploy key* du dépôt, ou dépôt public avec l'adresse `https://`) :
    ```bash
-   mkdir -p /var/www/premier-envol && cd /var/www/premier-envol
-   nano .env
+   git clone git@github.com:mehdiraddadi/mycourse-ce.git /var/www/mycourse-ce
    ```
-   Y coller le contenu de `.env.example` (avec la ligne `COMPOSE_FILE=docker-compose.prod.yml`, qui fait utiliser
-   la configuration HTTPS à toutes les commandes `docker compose` du serveur) et remplir les deux mots de passe (générés avec `openssl rand -base64 24`)
-   et la clé API Claude. Ce fichier reste **uniquement sur le serveur** ; le script d'envoi ne le touche jamais.
+4. Créer le fichier de configuration (il n'est **pas** dans git, c'est voulu) :
+   ```bash
+   cd /var/www/mycourse-ce
+   cp .env.example .env
+   openssl rand -base64 24     # deux fois : un mot de passe pour DB_PASSWORD, un pour DB_ROOT_PASSWORD
+   nano .env
+   chmod 600 .env
+   ```
+   Remplir les deux mots de passe et la clé API Claude ; garder la ligne `COMPOSE_FILE=docker-compose.prod.yml`
+   (elle fait utiliser la configuration HTTPS à toutes les commandes `docker compose` du serveur).
+   Ce fichier reste **uniquement sur le serveur** ; `git pull` ne le touche jamais.
 
 ### 2. Mettre en ligne
 
-Depuis ton ordinateur, à la racine du projet :
+**Première fois**, directement sur le serveur :
 
 ```bash
-./deploy-docker.sh
+cd /var/www/mycourse-ce && docker compose up -d --build
 ```
 
-Le script envoie le code dans `root@212.227.213.85:/var/www/premier-envol` (avec `rsync`), puis lance
-`docker compose -f docker-compose.prod.yml up -d --build` sur le serveur. Au premier lancement, Caddy obtient le certificat HTTPS
+Au premier lancement, la construction de l'image prend quelques minutes, Caddy obtient le certificat HTTPS
 (quelques secondes) et l'API crée les tables (`pe_…`).
 
 ### 3. Après la première mise en ligne
 
 1. Ouvrir `https://212-227-213-85.sslip.io` → « Je suis un parent » → « Créer un compte ».
 2. Créer les comptes des enfants.
-3. **Fermer les inscriptions** : sur le serveur, mettre `SIGNUP_OPEN=false` dans `/var/www/premier-envol/.env`, puis
+3. **Fermer les inscriptions** : sur le serveur, mettre `SIGNUP_OPEN=false` dans `/var/www/mycourse-ce/.env`, puis
    ```bash
-   cd /var/www/premier-envol && docker compose up -d
+   cd /var/www/mycourse-ce && docker compose up -d
    ```
 
 ### Mettre à jour le site
 
-`./deploy-docker.sh`. La base est dans le volume Docker `db-data` : comptes, semaines et progression sont conservés.
+Depuis ton ordinateur, à la racine du projet :
 
-### Commandes utiles (sur le serveur, dans `/var/www/premier-envol`)
+```bash
+git add … && git commit -m "…" && git push
+./deploy-docker.sh
+```
+
+Le script se connecte au serveur, fait `git pull` dans `/var/www/mycourse-ce`, puis
+`docker compose -f docker-compose.prod.yml up -d --build`. Il prévient s'il reste des modifications non commitées
+ou non poussées (elles ne seraient pas déployées). Serveur, dossier et branche se changent avec
+`VPS=… VPS_DIR=… BRANCH=… ./deploy-docker.sh`.
+
+Sans le script, sur le serveur : `cd /var/www/mycourse-ce && git pull && docker compose up -d --build`.
+
+La base est dans le volume Docker `db-data` : comptes, semaines et progression sont conservés.
+
+### Commandes utiles (sur le serveur, dans `/var/www/mycourse-ce`)
 
 | Besoin | Commande |
 |---|---|
 | état des conteneurs | `docker compose ps` |
+| version déployée | `git log -1 --oneline` |
 | journaux de l'API | `docker compose logs -f app` |
 | journaux HTTPS | `docker compose logs -f caddy` |
 | redémarrer | `docker compose restart` |
@@ -113,7 +136,11 @@ Attention : `docker compose down -v` **efface la base** (le `-v` supprime les vo
 | Problème | Solution |
 |---|---|
 | `Renseigne DB_PASSWORD dans .env` (ou `DOMAIN`…) | sur le serveur : `.env` incomplet ou sans `COMPOSE_FILE=docker-compose.prod.yml`. En local : ne pas mettre `COMPOSE_FILE` dans `.env` |
-| `Crée /var/www/premier-envol/.env…` | créer le `.env` (étape 1.3) |
+| `Crée /var/www/mycourse-ce/.env…` | créer le `.env` (étape 1.4) |
+| `Clone d'abord le projet…` | cloner le dépôt (étape 1.3) |
+| `git pull` refusé (`Not possible to fast-forward`, fichiers modifiés) | ne pas modifier le code sur le serveur ; voir `git status`, puis `git checkout -- .` pour annuler les changements locaux |
+| `Permission denied (publickey)` au `git pull` | le serveur n'a pas accès au dépôt GitHub : ajouter sa clé (`cat ~/.ssh/id_ed25519.pub`) en *Deploy key* |
+| la modification n'apparaît pas | elle n'a pas été poussée : `git push`, puis relancer `./deploy-docker.sh` |
 | le site ne répond pas | ports 80/443 du pare-feu IONOS ; `docker compose ps` ; un Apache/nginx déjà présent ? |
 | pas de certificat HTTPS | `docker compose logs caddy` ; le port 80 doit être ouvert pour Let's Encrypt |
 | erreur 500 sur `/api/index.php` | `docker compose logs app` |

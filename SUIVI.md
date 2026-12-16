@@ -43,7 +43,7 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **En local** : `docker-compose.yml` (app + db, sans HTTPS) → `npm run docker`, `http://localhost:8080`.
   `npm run docker:stop` / `npm run docker:logs`. La clé Claude est dans `.env` (ignoré par Git, jamais envoyé).
   Testé : site 200, `api/config.php` 403, compte parent créé, clé IA lue.
-- **Serveur** : `deploy-docker.sh` envoie par défaut vers `root@212.227.213.85:/var/www/premier-envol`.
+- **Serveur** : projet cloné avec git dans `/var/www/mycourse-ce` ; `deploy-docker.sh` y fait `git pull` puis `docker compose up -d --build`.
 - **Pas de domaine** : `DOMAIN=212-227-213-85.sslip.io` (nom gratuit qui pointe vers l'IP) → vrai HTTPS par Caddy.
 - `public/.htaccess` remis comme avant ; c'est l'image Docker qui retire la redirection HTTPS d'Apache (Caddy s'en charge).
 - Constaté le 16/12 : seul le port 22 du serveur répond ; 80 et 443 sont fermés.
@@ -57,8 +57,8 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.
 - [ ] Pare-feu IONOS : ouvrir 80 et 443 (TCP) + 443 (UDP) sur 212.227.213.85.
-- [ ] Sur le serveur : installer Docker, créer `/var/www/premier-envol/.env` à partir de `.env.example`.
-- [ ] Lancer `./deploy-docker.sh`, ouvrir `https://212-227-213-85.sslip.io`, créer les comptes, puis `SIGNUP_OPEN=false`.
+- [ ] Sur le serveur : installer Docker, cloner le dépôt dans `/var/www/mycourse-ce`, créer `.env` à partir de `.env.example`.
+- [ ] Lancer `docker compose up -d --build` sur le serveur (ensuite : `git push` + `./deploy-docker.sh`), ouvrir `https://212-227-213-85.sslip.io`, créer les comptes, puis `SIGNUP_OPEN=false`.
 
 **Option hébergement mutualisé (sans Docker)**
 
