@@ -167,7 +167,9 @@ function generate_week(array $photos, string $evaluationLabel, string $notes): a
     if ($notes !== '') $request .= "\nPrécisions du parent : $notes";
     $content[] = ['type' => 'text', 'text' => $request . "\nPrépare la semaine."];
 
-    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', [
+    // Le schéma de la semaine est trop gros pour la sortie structurée de l'API (« compiled grammar is too large »,
+    // même entièrement à plat) : il est donné dans le prompt, et clean_week revérifie toute la réponse.
+    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', strict: false, errors: [
         'bad_request' => 'Les photos n’ont pas pu être lues. Essaie avec moins de photos, bien nettes.',
         'refusal' => 'L’IA n’a pas pu traiter ces photos. Essaie avec d’autres photos.',
         'max_tokens' => 'Trop de fiches d’un coup : essaie avec moins de photos.',
@@ -179,7 +181,9 @@ function generate_week(array $photos, string $evaluationLabel, string $notes): a
 // Appel à Claude avec une réponse JSON imposée (semaines, cours, examens).
 // ---------------------------------------------------------------------------
 
-function claude_json(string $system, array $content, array $schema, string $effort = 'high', array $errors = []): array
+// $strict = false : pas de grammaire imposée (schéma trop gros pour l'API), le schéma est décrit dans le prompt
+// et la réponse est un JSON libre, à revérifier entièrement par l'appelant.
+function claude_json(string $system, array $content, array $schema, string $effort = 'high', array $errors = [], bool $strict = true): array
 {
     $apiKey = config()['anthropic_api_key'] ?? '';
     if ($apiKey === '') fail(503, 'La création par IA n’est pas encore configurée (clé API manquante).');
@@ -188,6 +192,13 @@ function claude_json(string $system, array $content, array $schema, string $effo
     $client = new Client(apiKey: $apiKey, baseUrl: (config()['anthropic_base_url'] ?? '') ?: null);
     $text = '';
     $stopReason = null;
+    $outputConfig = ['effort' => $effort];
+    if ($strict) {
+        $outputConfig['format'] = ['type' => 'json_schema', 'schema' => $schema];
+    } else {
+        $system .= "\n\nFormat de la réponse : uniquement un objet JSON (sans texte autour, sans bloc de code), conforme à ce schéma JSON :\n"
+            . json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
     try {
         $stream = $client->beta->messages->createStream(
             model: WEEK_MODEL,
@@ -195,7 +206,7 @@ function claude_json(string $system, array $content, array $schema, string $effo
             system: $system,
             messages: [['role' => 'user', 'content' => $content]],
             thinking: ['type' => 'adaptive'],
-            outputConfig: ['effort' => $effort, 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+            outputConfig: $outputConfig,
             betas: ['server-side-fallback-2026-07-01'],
             fallbacks: 'default',
             requestOptions: ['timeout' => 600.0],
@@ -225,12 +236,20 @@ function claude_json(string $system, array $content, array $schema, string $effo
 
     if ($stopReason === 'refusal') fail(422, $errors['refusal'] ?? 'L’IA n’a pas pu préparer ce contenu. Réessaie.');
     if ($stopReason === 'max_tokens') fail(422, $errors['max_tokens'] ?? 'La réponse de l’IA est trop longue. Réessaie.');
-    $data = json_decode($text, true);
+    $data = json_decode($strict ? $text : extract_json($text), true);
     if (!is_array($data)) {
         error_log('[premier-envol] réponse illisible (' . $stopReason . ')');
         fail(502, 'La réponse de l’IA est incomplète. Réessaie.');
     }
     return $data;
+}
+
+/** Sans grammaire imposée, la réponse peut être entourée d'un bloc de code ou d'une phrase : on garde l'objet JSON. */
+function extract_json(string $text): string
+{
+    $start = strpos($text, '{');
+    $end = strrpos($text, '}');
+    return $start === false || $end === false || $end < $start ? $text : substr($text, $start, $end - $start + 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -336,8 +355,10 @@ function clean_item(mixed $it): ?array
             if (count($columns) < 2 || count($chips) < 4) return null;
             return ['type' => 'sort', 'prompt' => s($it['prompt'] ?? '') ?: 'Range chaque mot dans la bonne colonne.', 'columns' => array_values($columns), 'chips' => $chips];
         case 'number':
-            if (!is_int($it['answer'] ?? null) || $it['answer'] < 0 || $it['answer'] > 9999 || s($it['prompt'] ?? '') === '') return null;
-            return ['type' => 'number', 'prompt' => s($it['prompt']), 'show' => s($it['show'] ?? '', 60), 'answer' => $it['answer'], 'explain' => s($it['explain'] ?? '')];
+            $raw = $it['answer'] ?? null; // sans grammaire imposée, la réponse peut arriver en texte (« 26 »)
+            $answer = is_int($raw) ? $raw : (is_string($raw) && preg_match('/^\d{1,4}$/', trim($raw)) ? (int) trim($raw) : null);
+            if ($answer === null || $answer < 0 || $answer > 9999 || s($it['prompt'] ?? '') === '') return null;
+            return ['type' => 'number', 'prompt' => s($it['prompt']), 'show' => s($it['show'] ?? '', 60), 'answer' => $answer, 'explain' => s($it['explain'] ?? '')];
     }
     return null;
 }
