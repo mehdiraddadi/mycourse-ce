@@ -10,6 +10,7 @@ import { SUBJECTS, weekFromData } from '../lib/weekFromData.js';
 import { PasswordInput } from './Auth.jsx';
 import { Block } from './Lesson.jsx';
 import { TopBar } from './Lessons.jsx';
+import { GS_DOMAINS, gsResult } from '../gs/programme.js';
 
 const LEVELS = {
   ok: { label: 'Acquis', className: 'ok' },
@@ -18,12 +19,21 @@ const LEVELS = {
   new: { label: 'Pas encore vu', className: 'new' },
 };
 
+// Classe de l'enfant : elle choisit son programme et ses écrans.
+const CLASSES = [
+  { id: 'gs', label: 'Grande section', hint: '5 ans, ne lit pas encore : Piou lit tout, réponses en images' },
+  { id: 'ce1', label: 'CE1', hint: '7 ans : semaines de révision, programme et évaluations' },
+];
+
+const gsStars = (progress) => Object.values(progress.gs ?? {}).reduce((sum, r) => sum + (r?.stars ?? 0), 0);
+
 const siteUrl = () => window.location.origin + window.location.pathname;
 
 function lastActivity(progress) {
   const dates = Object.values(progress.weeks)
     .flatMap((w) => Object.values(w.sessions ?? {}))
-    .map((s) => s.date)
+    .concat(Object.values(progress.gs ?? {}))
+    .map((s) => s?.date)
     .filter(Boolean)
     .sort();
   if (!dates.length) return 'Pas encore commencé';
@@ -137,17 +147,22 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
 
       <div className="child-list">
         {me.children.map((c) => {
+          const gs = c.level === 'gs';
           const record = currentWeekRecord(c.weeks);
           const week = runtimeWeek(record);
           const progress = weekProgress(normalizeProgress(c.progress), week.id);
-          const stars = week.steps.reduce((sum, s) => sum + (progress.sessions[s.id]?.stars ?? 0), 0);
+          const stars = gs ? gsStars(normalizeProgress(c.progress)) : week.steps.reduce((sum, s) => sum + (progress.sessions[s.id]?.stars ?? 0), 0);
           return (
             <button key={c.id} type="button" className="child-card" onClick={() => toChild(c.id)}>
               <span className="avatar" aria-hidden="true">{c.firstName[0]?.toUpperCase()}</span>
               <span className="child-text">
                 <strong>{c.firstName}</strong>
                 <small>Identifiant : {c.username}</small>
-                <small>{record ? `${record.title} · évaluation ${record.evaluationLabel}` : 'Pas encore de semaine créée'}</small>
+                {gs ? (
+                  <small>Grande section</small>
+                ) : (
+                  <small>{record ? `${record.title} · évaluation ${record.evaluationLabel}` : 'Pas encore de semaine créée'}</small>
+                )}
                 <small>{lastActivity(normalizeProgress(c.progress))}</small>
               </span>
               <span className="total-stars">★ {stars}</span>
@@ -173,8 +188,22 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
   );
 }
 
+function ClassPicker({ value, onChange, disabled }) {
+  return (
+    <div className="class-picker" role="radiogroup" aria-label="Classe">
+      {CLASSES.map((c) => (
+        <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`class-option ${value === c.id ? 'on' : ''}`} disabled={disabled} onClick={() => onChange(c.id)}>
+          <strong>{c.label}</strong>
+          <small>{c.hint}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AddChild({ onBack, onCreated }) {
   const [firstName, setFirstName] = useState('');
+  const [level, setLevel] = useState('');
   const [password, setPassword] = useState('');
   const [created, setCreated] = useState(null);
   const { busy, error, run } = useAction();
@@ -206,7 +235,8 @@ function AddChild({ onBack, onCreated }) {
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
-            const { username } = await api('child_create', { firstName: firstName.trim(), password });
+            if (!level) throw new Error('Choisis la classe de ton enfant.');
+            const { username } = await api('child_create', { firstName: firstName.trim(), password, level });
             setCreated({ firstName: firstName.trim(), username, password });
             onCreated();
           });
@@ -215,6 +245,8 @@ function AddChild({ onBack, onCreated }) {
         <p className="muted">Ton enfant se connectera avec un identifiant (créé automatiquement) et ce mot de passe. Aucune adresse e-mail n’est nécessaire.</p>
         <label htmlFor="child-first-name">Prénom</label>
         <input id="child-first-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={60} />
+        <label>Classe</label>
+        <ClassPicker value={level} onChange={setLevel} />
         <label htmlFor="child-new-password">Mot de passe (facile à retenir pour lui)</label>
         <PasswordInput id="child-new-password" value={password} onChange={setPassword} autoComplete="new-password" />
         <p className="hint">Au moins 6 caractères.</p>
@@ -247,12 +279,22 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
       await api('child_settings', { childId: child.id, settings: { ...settings, ...patch } });
       await onRefresh();
     });
+  const changeLevel = (level) =>
+    level !== child.level &&
+    run(async () => {
+      await api('child_level', { childId: child.id, level });
+      await onRefresh();
+    });
+  const gs = child.level === 'gs';
 
   return (
     <main className="screen parent">
       <TopBar title={child.firstName} onBack={onBack} />
-      <p className="muted small">Identifiant : <b>{child.username}</b> · {lastActivity(allProgress)}</p>
+      <p className="muted small">Identifiant : <b>{child.username}</b> · {gs ? 'Grande section' : 'CE1'} · {lastActivity(allProgress)}</p>
 
+      {gs && <GsProgress progress={allProgress} />}
+
+      {!gs && (<>
       <section className="card">
         <h3>Semaines de révision</h3>
         <p className="muted small">Chaque semaine, prends en photo les fiches de la classe : l’IA prépare les leçons, les entraînements et l’évaluation blanche.</p>
@@ -351,8 +393,12 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
           ))}
       </section>
 
+      </>)}
+
       <section className="card">
         <h3>Réglages</h3>
+        <p className="muted small">Classe (tu peux la changer : la progression est gardée)</p>
+        <ClassPicker value={child.level ?? 'ce1'} onChange={changeLevel} disabled={busy} />
         <label className="toggle">
           <input type="checkbox" checked={settings.autoRead} disabled={busy} onChange={(e) => changeSetting({ autoRead: e.target.checked })} />
           Lire les consignes automatiquement
@@ -410,6 +456,36 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
         )}
       </section>
     </main>
+  );
+}
+
+// Grande section : les étoiles de chaque jeu, par domaine.
+function GsProgress({ progress }) {
+  return (
+    <section className="card">
+      <h3>Grande section</h3>
+      <p className="muted small">Chaque jeu est une séance de 6 questions lues par Piou. Les étoiles comptent les réponses trouvées du premier coup ; le jeu devient plus difficile quand l’enfant gagne 3 étoiles.</p>
+      {GS_DOMAINS.map((d) => (
+        <div key={d.id}>
+          <h4>{d.emoji} {d.title}</h4>
+          <ul className="parent-list">
+            {d.modules.map((m) => {
+              const r = gsResult(progress, m.id);
+              return (
+                <li key={m.id}>
+                  <span>{m.emoji} {m.title}</span>
+                  <span className="muted">
+                    {r
+                      ? `${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · dernière fois ${r.lastScore}/${r.lastTotal} (${r.attempts} fois, le ${new Date(r.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })})`
+                      : 'Pas encore joué'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
   );
 }
 

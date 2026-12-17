@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import ChildApp from './ChildApp.jsx';
+import GsApp from './gs/GsApp.jsx';
 import Catalogue, { isCatalogueRoute } from './catalogue/Catalogue.jsx';
 import { useRoute } from './lib/route.js';
 import Piou from './components/Piou.jsx';
@@ -109,6 +110,8 @@ export default function App() {
         </main>
       );
     case 'child':
+      // Grande section : une appli à part, sans lecture (consignes dites par Piou, réponses en images).
+      if (auth.me.child.level === 'gs') return <GsApp key={auth.me.child.id} child={auth.me.child} onLogout={logout} onExpired={expired} />;
       return <ChildApp key={auth.me.child.id} child={auth.me.child} week={auth.me.week ?? null} weeks={auth.me.weeks ?? []} onLogout={logout} onExpired={expired} />;
     case 'parent':
       if (isCatalogueRoute(route.path)) return <Catalogue route={route} role="parent" />;

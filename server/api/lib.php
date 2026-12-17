@@ -29,8 +29,10 @@ function db(): PDO
 
 function ensure_schema(PDO $db): void
 {
-    // pe_settings est la dernière table ajoutée : si elle existe, tout est installé.
+    // pe_settings est la dernière table ajoutée : si elle existe, tout est installé
+    // (il reste au plus la colonne du niveau à ajouter, voir ensure_level_column).
     if ($db->query("SHOW TABLES LIKE 'pe_settings'")->fetch()) {
+        ensure_level_column($db);
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -128,6 +130,22 @@ function ensure_schema(PDO $db): void
         name VARCHAR(60) PRIMARY KEY,
         value TEXT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ensure_level_column($db);
+}
+
+// Niveau de chaque enfant : « ce1 » (le parcours d'origine) ou « gs » (grande section, non-lecteur).
+const LEVELS = ['ce1', 'gs'];
+
+function ensure_level_column(PDO $db): void
+{
+    if ($db->query("SHOW COLUMNS FROM pe_children LIKE 'level'")->fetch()) return;
+    $db->exec("ALTER TABLE pe_children ADD COLUMN level VARCHAR(8) NOT NULL DEFAULT 'ce1' AFTER first_name");
+}
+
+function valid_level(mixed $level): string
+{
+    if (!is_string($level) || !in_array($level, LEVELS, true)) fail(400, 'Choisis la classe de ton enfant.');
+    return $level;
 }
 
 // ---------- Réglages ----------
@@ -341,6 +359,7 @@ function public_child(array $c, bool $withProgress = false): array
     $out = [
         'id' => (int) $c['id'],
         'firstName' => $c['first_name'],
+        'level' => $c['level'] ?? 'ce1',
         'username' => $c['username'],
         'settings' => json_decode($c['settings'] ?? 'null', true) ?? new stdClass(),
         'progressUpdatedAt' => $c['progress_updated_at'] === null ? null : (int) $c['progress_updated_at'],

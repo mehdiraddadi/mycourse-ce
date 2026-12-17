@@ -109,14 +109,15 @@ try {
             $parentId = require_role($session, 'parent');
             $firstName = str_param($body, 'firstName', 60);
             $password = str_param($body, 'password', 200);
+            $level = valid_level($body['level'] ?? 'ce1');
             if ($firstName === '') fail(400, 'Écris le prénom de ton enfant.');
             valid_child_password($password);
             $q = $db->prepare("SELECT COUNT(*) FROM pe_parent_children WHERE parent_id = ?");
             $q->execute([$parentId]);
             if ((int) $q->fetchColumn() >= MAX_CHILDREN) fail(400, 'Nombre maximum d’enfants atteint.');
             $username = make_username($db, $firstName);
-            $db->prepare("INSERT INTO pe_children (parent_id, first_name, username, password_hash) VALUES (?, ?, ?, ?)")
-                ->execute([$parentId, $firstName, $username, password_hash($password, PASSWORD_DEFAULT)]);
+            $db->prepare("INSERT INTO pe_children (parent_id, first_name, level, username, password_hash) VALUES (?, ?, ?, ?, ?)")
+                ->execute([$parentId, $firstName, $level, $username, password_hash($password, PASSWORD_DEFAULT)]);
             $db->prepare("INSERT INTO pe_parent_children (parent_id, child_id) VALUES (?, ?)")
                 ->execute([$parentId, (int) $db->lastInsertId()]);
             respond(['username' => $username]);
@@ -129,6 +130,15 @@ try {
             valid_child_password($password);
             $db->prepare("UPDATE pe_children SET password_hash = ? WHERE id = ?")
                 ->execute([password_hash($password, PASSWORD_DEFAULT), $child['id']]);
+            respond(['ok' => true]);
+        }
+
+        case 'child_level': {
+            // Grande section ou CE1 : change le programme et les écrans de l'enfant (sa progression est gardée).
+            $parentId = require_role($session, 'parent');
+            $child = child_of_parent($db, $parentId, $body['childId'] ?? 0);
+            $db->prepare("UPDATE pe_children SET level = ? WHERE id = ?")
+                ->execute([valid_level($body['level'] ?? null), $child['id']]);
             respond(['ok' => true]);
         }
 
