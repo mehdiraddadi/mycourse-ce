@@ -35,6 +35,7 @@ function ensure_schema(PDO $db): void
     if ($db->query("SHOW TABLES LIKE 'pe_settings'")->fetch()) {
         ensure_level_column($db);
         ensure_access_column($db);
+        ensure_resets_table($db);
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -134,6 +135,7 @@ function ensure_schema(PDO $db): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     ensure_level_column($db);
     ensure_access_column($db);
+    ensure_resets_table($db);
 }
 
 // Fin d'accès de chaque parent : NULL = sans limite. Les comptes qui existaient avant
@@ -142,6 +144,22 @@ function ensure_access_column(PDO $db): void
 {
     if ($db->query("SHOW COLUMNS FROM pe_parents LIKE 'access_until'")->fetch()) return;
     $db->exec("ALTER TABLE pe_parents ADD COLUMN access_until DATETIME NULL DEFAULT NULL AFTER password_hash");
+}
+
+// Codes « mot de passe oublié » : seule leur empreinte est gardée.
+function ensure_resets_table(PDO $db): void
+{
+    if ($db->query("SHOW TABLES LIKE 'pe_password_resets'")->fetch()) return;
+    $db->exec("CREATE TABLE IF NOT EXISTS pe_password_resets (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        parent_id INT UNSIGNED NOT NULL,
+        code_hash VARCHAR(255) NOT NULL,
+        attempts INT UNSIGNED NOT NULL DEFAULT 0,
+        used TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX (parent_id, created_at),
+        FOREIGN KEY (parent_id) REFERENCES pe_parents(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
 // Niveau de chaque enfant : « ce1 » (le parcours d'origine) ou « gs » (grande section, non-lecteur).
@@ -305,6 +323,49 @@ function require_role(?array $session, string $role): int
     if (!$session) fail(401, 'Tu n’es plus connecté. Reconnecte-toi.');
     if ($session['role'] !== $role) fail(403, 'Action non autorisée.');
     return (int) $session['user_id'];
+}
+
+// ---------- Mot de passe oublié ----------
+
+const RESET_MINUTES = 15;      // durée de validité d'un code
+const RESET_MAX_ATTEMPTS = 5;  // essais par code
+const RESET_MAX_PER_HOUR = 3;  // e-mails par compte et par heure
+
+// Envoie un nouveau code. Renvoie false seulement si l'e-mail n'est pas parti.
+function send_reset_code(PDO $db, int $parentId, string $email): bool
+{
+    $db->exec("DELETE FROM pe_password_resets WHERE created_at < NOW() - INTERVAL 1 DAY");
+    $q = $db->prepare("SELECT COUNT(*) FROM pe_password_resets WHERE parent_id = ? AND created_at > NOW() - INTERVAL 1 HOUR");
+    $q->execute([$parentId]);
+    // Limite atteinte : on n'envoie rien, sans le dire (la réponse révélerait que le compte existe).
+    if ((int) $q->fetchColumn() >= RESET_MAX_PER_HOUR) return true;
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $db->prepare("INSERT INTO pe_password_resets (parent_id, code_hash) VALUES (?, ?)")
+        ->execute([$parentId, password_hash($code, PASSWORD_DEFAULT)]);
+    $id = (int) $db->lastInsertId();
+    $text = "Bonjour,\n\nVoici votre code pour choisir un nouveau mot de passe sur Piou :\n\n    $code\n\n"
+        . "Il est valable " . RESET_MINUTES . " minutes.\n\n"
+        . "Si vous n’avez rien demandé, ignorez cet e-mail : votre mot de passe ne change pas.\n\nPiou";
+    if (send_mail($email, 'Votre code Piou', $text)) return true;
+    $db->prepare("DELETE FROM pe_password_resets WHERE id = ?")->execute([$id]);
+    return false;
+}
+
+// Vérifie le dernier code envoyé ; il ne sert qu'une fois.
+function use_reset_code(PDO $db, int $parentId, string $code): bool
+{
+    $q = $db->prepare("SELECT id, code_hash FROM pe_password_resets WHERE parent_id = ? ORDER BY id DESC LIMIT 1");
+    $q->execute([$parentId]);
+    $row = $q->fetch();
+    if (!$row) return false;
+    // L'essai est compté avant la vérification : des requêtes simultanées ne dépassent pas la limite.
+    $try = $db->prepare("UPDATE pe_password_resets SET attempts = attempts + 1
+        WHERE id = ? AND used = 0 AND attempts < " . RESET_MAX_ATTEMPTS . " AND created_at > NOW() - INTERVAL " . RESET_MINUTES . " MINUTE");
+    $try->execute([$row['id']]);
+    if ($try->rowCount() !== 1 || !password_verify($code, $row['code_hash'])) return false;
+    $use = $db->prepare("UPDATE pe_password_resets SET used = 1 WHERE id = ? AND used = 0");
+    $use->execute([$row['id']]);
+    return $use->rowCount() === 1;
 }
 
 // ---------- Enfants ----------

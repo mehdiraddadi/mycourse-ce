@@ -13,4 +13,10 @@ return [
     'signup_open' => true,
     // Mot de passe de l'espace admin (#/admin). Vide = espace admin désactivé.
     'admin_password' => '',
+    // Envoi d'e-mails (mot de passe oublié). Vide = pas d'e-mails. Gmail demande un « mot de passe d'application ».
+    'smtp_host' => '',   // ex. smtp.gmail.com
+    'smtp_port' => 587,
+    'smtp_user' => '',
+    'smtp_pass' => '',
+    'mail_from' => '',   // la même adresse que smtp_user
 ];

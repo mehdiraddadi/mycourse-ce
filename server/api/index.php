@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/lib.php';
+require __DIR__ . '/mail.php';
 require __DIR__ . '/generate.php';
 require __DIR__ . '/catalogue.php';
 require __DIR__ . '/themes.php';
@@ -52,6 +53,41 @@ try {
                 fail(401, 'E-mail ou mot de passe incorrect.');
             }
             respond(['token' => create_session($db, 'parent', (int) $parent['id'])]);
+        }
+
+        // Mot de passe oublié : un code à 6 chiffres est envoyé par e-mail, puis échangé contre un nouveau mot de passe.
+        case 'password_forgot': {
+            check_rate_limit($db);
+            $email = valid_parent_email(str_param($body, 'email', 190));
+            if (!mail_ready()) fail(503, 'L’envoi d’e-mails n’est pas encore configuré. Contactez-nous pour changer votre mot de passe.');
+            $q = $db->prepare("SELECT id FROM pe_parents WHERE email = ?");
+            $q->execute([$email]);
+            $parentId = (int) $q->fetchColumn();
+            // Même réponse si l'adresse est inconnue, pour ne pas révéler qui a un compte.
+            if ($parentId && !send_reset_code($db, $parentId, $email)) {
+                fail(502, 'L’e-mail n’a pas pu être envoyé. Réessaie dans un moment.');
+            }
+            respond(['ok' => true]);
+        }
+
+        case 'password_reset': {
+            check_rate_limit($db);
+            $email = valid_parent_email(str_param($body, 'email', 190));
+            $code = str_param($body, 'code', 20);
+            $password = str_param($body, 'password', 200);
+            valid_parent_password($password);
+            $q = $db->prepare("SELECT id FROM pe_parents WHERE email = ?");
+            $q->execute([$email]);
+            $parentId = (int) $q->fetchColumn();
+            if (!$parentId || !use_reset_code($db, $parentId, $code)) {
+                record_failed_login($db);
+                fail(400, 'Code incorrect ou expiré. Vérifie-le ou demande un nouveau code.');
+            }
+            $db->prepare("UPDATE pe_parents SET password_hash = ? WHERE id = ?")
+                ->execute([password_hash($password, PASSWORD_DEFAULT), $parentId]);
+            // Les autres appareils du parent doivent se reconnecter avec le nouveau mot de passe.
+            $db->prepare("DELETE FROM pe_sessions WHERE role = 'parent' AND user_id = ?")->execute([$parentId]);
+            respond(['token' => create_session($db, 'parent', $parentId)]);
         }
 
         // ----- Enfant -----

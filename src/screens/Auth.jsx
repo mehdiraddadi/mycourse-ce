@@ -149,6 +149,8 @@ export function ParentLogin({ onToken, onBack }) {
   }, []);
   const signup = signupOpen && mode === 'signup';
 
+  if (mode === 'forgot') return <ForgotPassword initialEmail={email} onToken={onToken} onBack={() => setMode('login')} />;
+
   function onSubmit(e) {
     e.preventDefault();
     if (signup && password !== confirm) {
@@ -185,6 +187,68 @@ export function ParentLogin({ onToken, onBack }) {
         <button type="submit" className="primary-btn" disabled={busy}>
           {busy ? 'Un instant…' : signup ? 'Créer mon compte' : 'Se connecter'}
         </button>
+        {!signup && (
+          <button type="button" className="link-btn" onClick={() => { setMode('forgot'); setError(''); }}>Mot de passe oublié ?</button>
+        )}
+      </form>
+    </main>
+  );
+}
+
+// Deux étapes : recevoir un code par e-mail, puis le taper avec le nouveau mot de passe.
+function ForgotPassword({ initialEmail, onToken, onBack }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [sending, setSending] = useState(false);
+  const { busy, error, setError, submit } = useSubmit(onToken);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (sent) {
+      submit('password_reset', { email: email.trim(), code: code.replace(/\s/g, ''), password });
+      return;
+    }
+    setSending(true);
+    setError('');
+    try {
+      await api('password_forgot', { email: email.trim() });
+      setSent(true);
+    } catch (err) {
+      setError(err.message);
+    }
+    setSending(false);
+  }
+
+  return (
+    <main className="screen">
+      <TopBar onBack={onBack} />
+      <form className="auth-card parent-auth" onSubmit={onSubmit}>
+        <h2>Mot de passe oublié</h2>
+        {sent ? (
+          <>
+            <p className="muted">Si un compte existe pour {email.trim()}, un code vient d’être envoyé. Il est valable 15 minutes. Regarde aussi dans les spams.</p>
+            <label htmlFor="reset-code">Code à 6 chiffres</label>
+            <input id="reset-code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required />
+            <label htmlFor="reset-password">Nouveau mot de passe</label>
+            <PasswordInput id="reset-password" value={password} onChange={setPassword} autoComplete="new-password" />
+            <p className="hint">Au moins 8 caractères, des lettres et un chiffre.</p>
+          </>
+        ) : (
+          <>
+            <p className="muted">Nous t’envoyons un code par e-mail pour choisir un nouveau mot de passe.</p>
+            <label htmlFor="reset-email">E-mail</label>
+            <input id="reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="primary-btn" disabled={busy || sending}>
+          {busy || sending ? 'Un instant…' : sent ? 'Changer mon mot de passe' : 'Recevoir un code'}
+        </button>
+        {sent && (
+          <button type="button" className="link-btn" onClick={() => { setSent(false); setCode(''); setError(''); }}>Demander un nouveau code</button>
+        )}
       </form>
     </main>
   );

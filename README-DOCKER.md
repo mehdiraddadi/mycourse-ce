@@ -151,4 +151,6 @@ Attention : `docker compose down -v` **efface la base** (le `-v` supprime les vo
 | le site ne répond pas | ports 80/443 du pare-feu IONOS ; `docker compose ps` ; un Apache/nginx déjà présent ? |
 | pas de certificat HTTPS | `docker compose logs caddy` ; le port 80 doit être ouvert pour Let's Encrypt |
 | erreur 500 sur `/api/index.php` | `docker compose logs app` |
+| « L’envoi d’e-mails n’est pas encore configuré » | remplir les lignes `SMTP_…` et `MAIL_FROM` dans `.env` (voir `.env.example`), puis `docker compose up -d` |
+| « L’e-mail n’a pas pu être envoyé » | `docker compose logs app` donne la raison ; avec Gmail, il faut un mot de passe d'application, sans les espaces |
 | « La création par IA n'est pas encore configurée » | remplir `ANTHROPIC_API_KEY` dans `.env`, puis `docker compose up -d` |

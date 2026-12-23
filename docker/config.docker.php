@@ -10,4 +10,9 @@ return [
     'anthropic_api_key' => $env('ANTHROPIC_API_KEY'),
     'signup_open' => filter_var($env('SIGNUP_OPEN', 'true'), FILTER_VALIDATE_BOOLEAN),
     'admin_password' => $env('ADMIN_PASSWORD'),
+    'smtp_host' => $env('SMTP_HOST'),
+    'smtp_port' => (int) $env('SMTP_PORT', 587),
+    'smtp_user' => $env('SMTP_USER'),
+    'smtp_pass' => $env('SMTP_PASSWORD'),
+    'mail_from' => $env('MAIL_FROM', $env('SMTP_USER')),
 ];
