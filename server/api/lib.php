@@ -36,6 +36,7 @@ function ensure_schema(PDO $db): void
         ensure_level_column($db);
         ensure_access_column($db);
         ensure_resets_table($db);
+        ensure_usage_table($db);
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -136,6 +137,7 @@ function ensure_schema(PDO $db): void
     ensure_level_column($db);
     ensure_access_column($db);
     ensure_resets_table($db);
+    ensure_usage_table($db);
 }
 
 // Fin d'accès de chaque parent : NULL = sans limite. Les comptes qui existaient avant
@@ -162,8 +164,8 @@ function ensure_resets_table(PDO $db): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
-// Niveau de chaque enfant : « ce1 » (le parcours d'origine), « cp » ou « gs » (grande section, non-lecteur).
-const LEVELS = ['gs', 'cp', 'ce1'];
+// Niveau de chaque enfant : « ce1 » (le parcours d'origine), « cm1 » et « cm2 » (mêmes écrans), « cp » ou « gs » (grande section, non-lecteur).
+const LEVELS = ['gs', 'cp', 'ce1', 'cm1', 'cm2'];
 
 function ensure_level_column(PDO $db): void
 {

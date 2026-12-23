@@ -1,3 +1,4 @@
+import { formatNumber } from '../lib/numbers.js';
 import Choice from './Choice.jsx';
 import Compare, { compareSign } from './Compare.jsx';
 import Dictee from './Dictee.jsx';
@@ -26,16 +27,17 @@ export function answerOf(item) {
     case 'fill':
       return { text: item.word, speech: item.word };
     case 'number':
-      return { text: String(item.answer), speech: String(item.answer) };
+      return { text: formatNumber(item.answer), speech: String(item.answer) };
     case 'dictee':
       return { text: item.text, speech: item.text };
     case 'compare': {
       const sign = compareSign(item.a, item.b);
-      return { text: `${item.a} ${sign} ${item.b}`, speech: `${item.a} ${SIGN_WORDS[sign]} ${item.b}` };
+      const [a, b] = item.labels ?? [formatNumber(item.a), formatNumber(item.b)];
+      return { text: `${a} ${sign} ${b}`, speech: `${a} ${SIGN_WORDS[sign]} ${b}` };
     }
     case 'order': {
       const sorted = sortedNumbers(item);
-      return { text: sorted.join(item.dir === 'asc' ? ' < ' : ' > '), speech: sorted.join(', ') };
+      return { text: sorted.map(formatNumber).join(item.dir === 'asc' ? ' < ' : ' > '), speech: sorted.join(', ') };
     }
     default:
       return null;

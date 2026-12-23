@@ -1,6 +1,11 @@
 // Progression d'un enfant. Elle est enregistrée sur le serveur ; une copie reste sur la
 // tablette pour continuer sans internet (elle est envoyée au retour de la connexion).
+import { isUpper } from './classes.js';
+
 export const DEFAULT_SETTINGS = { autoRead: true, slowVoice: false };
+
+// Au CM, l'enfant lit seul : pas de lecture automatique tant que le parent ne l'a pas demandée.
+export const settingsOf = (child) => ({ ...DEFAULT_SETTINGS, autoRead: !isUpper(child.level), ...child.settings });
 
 // La progression est rangée par semaine : { weeks: { [weekId]: { sessions, skills, missed, lessonsSeen } } }
 const EMPTY_WEEK = { sessions: {}, skills: {}, missed: {}, lessonsSeen: {} };

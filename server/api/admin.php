@@ -52,14 +52,18 @@ function admin_overview(PDO $db): array
         $childrenOf[(int) $l['parent_id']][] = (int) $l['child_id'];
         $parentsOf[(int) $l['child_id']][] = (int) $l['parent_id'];
     }
+    $usage = ai_usage($db);
     return [
         'signupOpen' => signup_open($db),
         'trialDays' => trial_days($db),
+        'trialExams' => trial_exams($db),
+        'trialWeeks' => trial_weeks($db),
         'parents' => array_map(fn ($p) => [
             'id' => (int) $p['id'],
             'email' => $p['email'],
             'createdAt' => $p['created_at'],
             'access' => public_access($p),
+            'usage' => $usage[(int) $p['id']] ?? NO_USAGE,
             'childIds' => $childrenOf[(int) $p['id']] ?? [],
         ], $db->query("SELECT id, email, created_at, " . ACCESS_COLUMNS . " FROM pe_parents ORDER BY email")->fetchAll()),
         'children' => array_map(fn ($c) => [
@@ -92,13 +96,18 @@ function handle_admin(PDO $db, ?array $session, string $action, array $body): vo
 
         case 'admin_settings': {
             require_admin($session);
-            if (!array_key_exists('signupOpen', $body) && !array_key_exists('trialDays', $body)) fail(400, 'Réglage invalide.');
+            if (!array_intersect_key($body, array_flip(['signupOpen', 'trialDays', 'trialExams', 'trialWeeks']))) fail(400, 'Réglage invalide.');
             if (array_key_exists('signupOpen', $body)) set_setting($db, 'signup_open', $body['signupOpen'] ? '1' : '0');
             if (array_key_exists('trialDays', $body)) {
                 $days = $body['trialDays'];
                 if (!is_int($days) || $days < 1 || $days > 365) fail(400, 'Durée d’essai invalide : entre 1 et 365 jours.');
                 set_setting($db, 'trial_days', (string) $days);
             }
+            $limits = array_intersect_key(['trialExams' => 'trial_exams', 'trialWeeks' => 'trial_weeks'], $body);
+            foreach ($limits as $key => $name) {
+                if (!is_int($body[$key]) || $body[$key] < 0 || $body[$key] > 100) fail(400, 'Limite invalide : entre 0 et 100.');
+            }
+            foreach ($limits as $key => $name) set_setting($db, $name, (string) $body[$key]);
             respond(admin_overview($db));
         }
 
@@ -118,6 +127,8 @@ function handle_admin(PDO $db, ?array $session, string $action, array $body): vo
                     break;
                 case 'trial':
                     $db->prepare("UPDATE pe_parents SET access_until = NOW() + INTERVAL ? DAY WHERE id = ?")->execute([trial_days($db), $id]);
+                    // Un essai remis à zéro repart avec toutes ses semaines et tous ses examens.
+                    $db->prepare("DELETE FROM pe_ai_usage WHERE parent_id = ?")->execute([$id]);
                     break;
                 case 'end':
                     $db->prepare("UPDATE pe_parents SET access_until = NOW() WHERE id = ?")->execute([$id]);

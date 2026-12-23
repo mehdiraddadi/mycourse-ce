@@ -1,5 +1,5 @@
 <?php
-// Programme de CE1 : cours (un par module, commun à tous les enfants) et examens (10 questions, par enfant).
+// Programme (CE1, CM1, CM2) : cours (un par module, commun à tous les enfants) et examens (10 questions, par enfant).
 // Les cours et les examens sont rédigés par Claude, puis vérifiés ici avant d'être enregistrés.
 declare(strict_types=1);
 
@@ -76,14 +76,71 @@ Illustrations possibles (« aucune » si elle n'apporte rien) :
 « legende » : une phrase courte sous l'illustration (peut être vide).
 TXT;
 
-function course_system_prompt(): string
+// Ce qui change dans les consignes à partir du CM1 (rien pour le CE1).
+function class_exam_rules(string $class): string
 {
-    $help = ILLUSTRATIONS_HELP;
-    return <<<PROMPT
-Tu écris un cours pour un élève de CE1 (7 ans) dans l'appli « Piou », du nom de sa mascotte, un petit oiseau qui accompagne l'enfant.
-L'enfant lit encore lentement : chaque partie peut être lue à voix haute par la synthèse vocale du navigateur.
+    if (!is_cm($class)) return '';
+    $limits = $class === 'cm1'
+        ? "nombres entiers jusqu'à 999 999, décimaux jusqu'aux centièmes, fractions de dénominateur\n  20 au plus (ou 100). Pas de notion de CM2."
+        : "nombres entiers jusqu'à 999 999 999, décimaux jusqu'aux millièmes, fractions de dénominateur\n  60 au plus (ou 100, ou 1000 écrit sans espace). Pas de notion de 6e.";
+    $name = CLASSES[$class]['name'];
+    return <<<TXT
 
-Écris en français, avec des phrases courtes et des mots simples, en tutoyant l'enfant. Conforme au programme officiel de CE1.
+- L'élève lit seul : les énoncés peuvent faire 2 à 4 phrases, le vocabulaire des leçons est attendu (COD, dénominateur…).
+- Respecte les limites du programme de $name : $limits
+- Écris une fraction avec une barre oblique (3/4), un décimal avec une virgule (4,17), un grand nombre avec une espace (34 605).
+- Réponse décimale ou fraction en « courte » : liste toutes les écritures justes (« 2,5 » et « 2,50 »). Si l'unité compte, dis dans
+  l'énoncé dans quelle unité répondre et accepte le nombre seul et le nombre avec l'unité.
+- Pour comparer avec <, > ou =, utilise « choix ».
+- Problème : « explication » montre le raisonnement étape par étape, avec les calculs.
+- « droite » ne montre que des nombres entiers : pour des fractions ou des décimaux, utilise un tableau ou rien.
+TXT;
+}
+
+// Cours moyen : consignes propres à la matière, ajoutées à la demande (rien pour le CE1, le français et les maths).
+function subject_rules(array $mod): string
+{
+    if (!is_cm($mod['class'])) return '';
+    $facts = "Seulement des faits établis et des chiffres sûrs (arrondis si besoin) ; pas de citation ni de personnage inventés.\n"
+        . "L'enfant ne voit ni carte, ni photo, ni schéma : n'écris jamais « regarde la carte » ou « observe le document ». Décris, ou utilise un tableau.\n"
+        . "Écris les dates en toutes lettres (« 14 juillet 1789 »), jamais avec des barres obliques.\n";
+    $rules = match ($mod['subject']) {
+        'histoire' => $facts . "Une frise peut être un tableau (date, évènement). Sujets graves (guerre, esclavage, génocide) : ton sobre et respectueux, "
+            . "sans détail violent, sans mise en scène ni question où l'enfant se met à la place d'un bourreau ou d'une victime.\n"
+            . "Réponse « courte » : une date, un nom ou un mot du cours, avec toutes ses écritures (« Louis XIV », « Louis 14 »).\n",
+        'geographie' => $facts . "Parle des habitants avec respect, sans cliché. Un pays n'est pas un continent.\n",
+        'sciences' => $facts . "Les expériences proposées sont sans danger et faisables à la maison avec un adulte. Corps humain : vocabulaire scientifique, "
+            . "ton rassurant, jamais de remarque sur l'apparence ou le poids.\n",
+        'emc' => $facts . "Reste neutre : aucune opinion politique ou religieuse, aucun parti ni élu actuel cité. Pars de situations de la vie d'un élève.\n",
+        'anglais' => "Énoncés et explications en français ; mots et phrases à apprendre en anglais britannique, courts, de niveau A1, avec leur sens en français.\n"
+            . "Réponse « courte » : un à trois mots anglais ; accepte les formes courtes et longues (« I'm », « I am ») et l'orthographe américaine.\n",
+        'arabe' => "Énoncés et explications en français ; mots arabes en arabe standard, toujours avec leurs voyelles, leur prononciation et leur sens.\n"
+            . "L'enfant n'a pas de clavier arabe : si la réponse est en arabe, utilise « choix ». Une réponse « courte » est en français ou en chiffres.\n",
+        default => '',
+    };
+    return $rules === '' ? '' : "Consignes pour cette matière :\n$rules";
+}
+
+function course_system_prompt(string $class = 'ce1'): string
+{
+    ['name' => $name, 'age' => $age] = CLASSES[$class];
+    $help = ILLUSTRATIONS_HELP;
+    $reading = is_cm($class)
+        ? 'L\'enfant lit seul. Ton simple et direct, jamais bébé ; chaque partie peut aussi être lue à voix haute.'
+        : 'L\'enfant lit encore lentement : chaque partie peut être lue à voix haute par la synthèse vocale du navigateur.';
+    $more = is_cm($class) ? <<<TXT
+
+
+Pour le $name : emploie le vocabulaire exact de la leçon et explique-le la première fois. Donne la méthode étape par étape, avec un exemple
+entièrement traité, et montre l'erreur la plus fréquente. Reste dans les limites indiquées dans « Contenu à couvrir ».
+Écris une fraction avec une barre oblique (3/4), un décimal avec une virgule (4,17), un grand nombre avec une espace (34 605).
+« droite » ne montre que des nombres entiers : pour des fractions ou des décimaux, utilise un tableau ou rien.
+TXT : '';
+    return <<<PROMPT
+Tu écris un cours pour un élève de $name ($age) dans l'appli « Piou », du nom de sa mascotte, un petit oiseau qui accompagne l'enfant.
+$reading
+
+Écris en français, avec des phrases courtes et des mots simples, en tutoyant l'enfant. Conforme au programme officiel de $name.
 
 - « introduction » : 2 ou 3 phrases chaleureuses qui donnent envie (une situation de la vie de tous les jours).
 - « parties » : 3 à 5 parties, dans un ordre logique. Pour chacune :
@@ -94,17 +151,19 @@ L'enfant lit encore lentement : chaque partie peut être lue à voix haute par l
 - « aRetenir » : 3 à 5 phrases-clés, très courtes.
 - « astuce » : un moyen simple de ne pas se tromper (1 ou 2 phrases).
 
-Pas de symboles phonétiques comme [ã] : écris « le son an ». Pour l'arabe et l'anglais, donne aussi la prononciation ou le sens en français.
+Pas de symboles phonétiques comme [ã] : écris « le son an ». Pour l'arabe et l'anglais, donne aussi la prononciation ou le sens en français.$more
 
 $help
 PROMPT;
 }
 
-function exam_system_prompt(): string
+function exam_system_prompt(string $class = 'ce1'): string
 {
+    ['name' => $name, 'age' => $age] = CLASSES[$class];
+    $rules = class_exam_rules($class);
     $help = ILLUSTRATIONS_HELP;
     return <<<PROMPT
-Tu prépares un examen pour un élève de CE1 (7 ans) dans l'appli « Piou », sur un module du programme et son cours.
+Tu prépares un examen pour un élève de $name ($age) dans l'appli « Piou », sur un module du programme et son cours.
 L'enfant répond sur une tablette : il touche une réponse ou tape un mot ou un nombre court. Les énoncés peuvent être lus à voix haute.
 
 Règles :
@@ -116,9 +175,9 @@ Règles :
 - « dictee » : uniquement pour les modules de dictée. « texte » = ce que l'enfant doit écrire (lu à voix haute par l'appli).
 - Les champs qui ne servent pas au type de la question restent vides ([] , "" ou 0) ; « illustration » = « aucune » si inutile.
 - « explication » : une phrase simple qui explique la bonne réponse, comme un maître bienveillant.
-- Énoncés courts, sans ambiguïté, au niveau CE1. Pour la lecture, mets le petit texte dans l'énoncé de chaque question qui en a besoin.
+- Énoncés courts, sans ambiguïté, au niveau $name. Pour la lecture, mets le petit texte dans l'énoncé de chaque question qui en a besoin.
 - Difficulté : « facile » = questions directes ; « moyen » = un peu de réflexion ; « difficile » = pièges classiques, deux étapes.
-- Vérifie chaque bonne réponse avant de répondre.
+- Vérifie chaque bonne réponse avant de répondre.$rules
 
 $help
 PROMPT;
@@ -209,7 +268,7 @@ function clean_exam_questions(array $data, string $format, int $partsCount, int 
     foreach (is_array($data['questions'] ?? null) ? $data['questions'] : [] as $q) {
         if (!is_array($q)) continue;
         $partie = clamp_int($q['partie'] ?? 0, 0, $partsCount);
-        $explication = s($q['explication'] ?? '', 500);
+        $explication = s($q['explication'] ?? '', 800);
         $type = $q['type'] ?? '';
         if ($format === 'dictee' || ($format === 'mixte' && $type === 'dictee')) {
             if ($type !== 'dictee') continue;
@@ -254,6 +313,8 @@ function normalize_answer(mixed $v): string
     if (preg_match('/^[\d\s.,]+$/u', $t)) {
         $t = str_replace([' ', ','], ['', '.'], $t);
     }
+    // Fractions : « 3 / 4 » = « 3/4 ».
+    $t = preg_replace('~(?<=\d) ?/ ?(?=\d)~', '/', $t);
     return $t;
 }
 
@@ -432,8 +493,9 @@ function ensure_course(PDO $db, array $mod): array
         $course = stored_course($db, $mod['id']); // un autre appareil vient peut-être de le rédiger
         if ($course) return $course;
         $request = "Matière : {$mod['subjectTitle']}\nModule : {$mod['title']}\nContenu à couvrir : {$mod['description']}\n";
+        $request .= subject_rules($mod);
         if ($mod['format'] === 'dictee') $request .= "Ce module prépare à la dictée : le cours présente les mots ou les règles à connaître.\n";
-        $course = clean_course(claude_json(course_system_prompt(), [['type' => 'text', 'text' => $request . "Écris le cours."]], course_schema(), 'high'));
+        $course = clean_course(claude_json(course_system_prompt($mod['class']), [['type' => 'text', 'text' => $request . "Écris le cours."]], course_schema(), 'high'));
         $db->prepare("INSERT INTO pe_courses (module_id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
             ->execute([$mod['id'], json_encode($course, JSON_UNESCAPED_UNICODE)]);
         return $course;
@@ -456,7 +518,7 @@ function create_exam(PDO $db, int $childId, array $mod): int
         foreach (json_decode($row['questions'], true) ?: [] as $old) $previous[] = $old['enonce'] ?? $old['texte'] ?? '';
     }
 
-    $count = $mod['id'] === 'francais-dictee-phrases' ? 6 : EXAM_QUESTIONS;
+    $count = str_ends_with($mod['id'], 'francais-dictee-phrases') ? 6 : EXAM_QUESTIONS;
     $parts = [];
     foreach ($course['parties'] as $i => $p) {
         $parts[] = 'Partie ' . ($i + 1) . " : {$p['titre']}\n{$p['texte']}\nExemples : " . implode(' / ', $p['exemples']);
@@ -465,11 +527,12 @@ function create_exam(PDO $db, int $childId, array $mod): int
         . ($mod['format'] === 'dictee'
             ? "Format : dictée — toutes les questions sont de type « dictee ».\n"
             : "Format : questions « choix » et « courte » (mélange les deux, pas de « dictee »).\n")
+        . subject_rules($mod)
         . "Difficulté : $difficulty\nNombre de questions : $count\n\nLe cours :\n" . implode("\n\n", $parts);
     if ($previous) $request .= "\n\nQuestions déjà posées (ne les répète pas) :\n- " . implode("\n- ", array_slice(array_filter($previous), 0, 30));
 
     set_time_limit(900);
-    $data = claude_json(exam_system_prompt(), [['type' => 'text', 'text' => $request . "\n\nPrépare l'examen."]], exam_schema(), 'medium');
+    $data = claude_json(exam_system_prompt($mod['class']), [['type' => 'text', 'text' => $request . "\n\nPrépare l'examen."]], exam_schema(), 'medium');
     $questions = clean_exam_questions($data, $mod['format'], count($course['parties']));
     $db->prepare("INSERT INTO pe_exams (child_id, module_id, difficulty, status, questions) VALUES (?, ?, ?, 'ready', ?)")
         ->execute([$childId, $mod['id'], $difficulty, json_encode($questions, JSON_UNESCAPED_UNICODE)]);
@@ -573,12 +636,13 @@ function handle_catalogue(PDO $db, ?array $session, string $action, array $body)
     switch ($action) {
         case 'home': {
             $child = catalogue_child($db, $session, $body['childId'] ?? null);
+            $class = course_class($child['level'] ?? null);
             $byModule = $child ? scores_by_module($db, (int) $child['id']) : [];
             $subjects = array_map(function ($s) use ($byModule) {
                 $s['modules'] = array_map(fn ($mod) => public_module($mod) + ['stats' => module_stats($byModule[$mod['id']] ?? [])], $s['modules']);
                 return $s;
-            }, programme());
-            $out = ['subjects' => $subjects, 'child' => $child ? ['id' => (int) $child['id'], 'firstName' => $child['first_name']] : null];
+            }, programme($class));
+            $out = ['className' => CLASSES[$class]['name'], 'subjects' => $subjects, 'child' => $child ? ['id' => (int) $child['id'], 'firstName' => $child['first_name']] : null];
             if ($child) {
                 $q = $db->prepare("SELECT * FROM pe_exams WHERE child_id = ? AND status = 'ready' ORDER BY id DESC LIMIT 20");
                 $q->execute([$child['id']]);
@@ -620,7 +684,11 @@ function handle_catalogue(PDO $db, ?array $session, string $action, array $body)
             $q = $db->prepare("SELECT id FROM pe_exams WHERE child_id = ? AND module_id = ? AND status = 'ready' ORDER BY id DESC LIMIT 1");
             $q->execute([$childId, $mod['id']]);
             $existing = $q->fetchColumn();
-            respond(['id' => $existing ? (int) $existing : create_exam($db, $childId, $mod)]);
+            if ($existing) respond(['id' => (int) $existing]);
+            ai_reserve_child($db, $childId, ['exam']);
+            $id = create_exam($db, $childId, $mod);
+            ai_keep();
+            respond(['id' => $id]);
         }
 
         case 'exam_get': {

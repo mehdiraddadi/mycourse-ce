@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/lib.php';
 require __DIR__ . '/mail.php';
+require __DIR__ . '/quota.php';
 require __DIR__ . '/generate.php';
 require __DIR__ . '/catalogue.php';
 require __DIR__ . '/themes.php';
@@ -134,6 +135,7 @@ try {
                 'role' => 'parent',
                 'parent' => ['email' => $parent['email']],
                 'access' => $access,
+                'quota' => public_quota($db, $id, $access),
                 'children' => array_map(fn ($c) => public_child($c, true) + [
                     'weeks' => child_weeks($db, (int) $c['id']),
                     'themes' => child_themes($db, (int) $c['id'], true),
@@ -172,7 +174,7 @@ try {
         }
 
         case 'child_level': {
-            // Grande section, CP ou CE1 : change le programme et les écrans de l'enfant (sa progression est gardée).
+            // Grande section, CP, CE1, CM1 ou CM2 : change le programme et les écrans de l'enfant (sa progression est gardée).
             $parentId = require_role($session, 'parent');
             $child = child_of_parent($db, $parentId, $body['childId'] ?? 0);
             $db->prepare("UPDATE pe_children SET level = ? WHERE id = ?")
@@ -227,12 +229,15 @@ try {
             $date = valid_date($body['evaluationDate'] ?? null);
             $notes = str_param($body, 'notes', 1000);
             $clean = clean_photos($body['photos'] ?? null);
+            ai_reserve($db, [$parentId], ['week']);
             set_time_limit(900);
-            $week = generate_week($clean, date_label($date), $notes);
+            $week = generate_week($clean, date_label($date), $notes, '', course_class($child['level'] ?? null));
             $db->prepare("INSERT INTO pe_weeks (child_id, evaluation_date, data) VALUES (?, ?, ?)")
                 ->execute([$child['id'], $date, json_encode($week, JSON_UNESCAPED_UNICODE)]);
+            $weekId = (int) $db->lastInsertId();
+            ai_keep();
             $q = $db->prepare("SELECT * FROM pe_weeks WHERE id = ?");
-            $q->execute([(int) $db->lastInsertId()]);
+            $q->execute([$weekId]);
             respond(['week' => public_week($q->fetch())]);
         }
 
@@ -277,7 +282,7 @@ try {
             respond(['conflict' => true, 'version' => $child['progressUpdatedAt'] ?? 0, 'progress' => $child['progress']]);
         }
 
-        // ----- Programme de CE1 : matières, cours, examens -----
+        // ----- Programme (CE1, CM1, CM2) : matières, cours, examens -----
         case 'home':
         case 'module_get':
         case 'course_get':

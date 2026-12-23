@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Blocks from '../components/Blocks.jsx';
+import Fractions from '../components/Fractions.jsx';
 import Jump from '../components/Jump.jsx';
 import SpeakButton from '../components/SpeakButton.jsx';
 import Story from '../components/Story.jsx';
@@ -13,17 +14,17 @@ export function Block({ block }) {
     case 'say':
       return (
         <p className="lesson-say">
-          <SpeakButton text={speechOf(block)} className="mini" /> {block.text}
+          <SpeakButton text={speechOf(block)} className="mini" /> <Fractions text={block.text} />
         </p>
       );
     case 'big':
-      return <div className="show-big">{block.text}</div>;
+      return <div className="show-big"><Fractions text={block.text} /></div>;
     case 'chips':
       return (
         <div className={`chips-pool ${block.tone ?? ''}`}>
           {block.items.map((it) => (
             <button key={it.text} type="button" className="chip" onClick={() => speak(it.say ?? it.text)}>
-              {it.text}
+              <Fractions text={it.text} />
             </button>
           ))}
         </div>
@@ -39,7 +40,7 @@ export function Block({ block }) {
               {block.rows.map((row) => (
                 <tr key={row[0]}>
                   {row.map((cell) => (
-                    <td key={cell} onClick={() => speak(cell)}>{cell}</td>
+                    <td key={cell} onClick={() => speak(cell)}><Fractions text={cell} /></td>
                   ))}
                 </tr>
               ))}

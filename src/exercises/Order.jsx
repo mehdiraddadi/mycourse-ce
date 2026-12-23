@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatNumber } from '../lib/numbers.js';
 
 export const sortedNumbers = (item) =>
   [...item.numbers].sort((a, b) => (item.dir === 'asc' ? a - b : b - a));
@@ -21,7 +22,7 @@ export default function Order({ item, locked, onAnswer }) {
               disabled={locked || placed[i] === undefined}
               onClick={() => setPlaced(placed.filter((_, j) => j !== i))}
             >
-              {placed[i] ?? ''}
+              {placed[i] === undefined ? '' : formatNumber(placed[i])}
             </button>
             {i < item.numbers.length - 1 && <span className="order-sign">{sign}</span>}
           </span>
@@ -30,7 +31,7 @@ export default function Order({ item, locked, onAnswer }) {
       <div className="options chips-pool">
         {remaining.map((n) => (
           <button key={n} type="button" className="chip big" disabled={locked} onClick={() => setPlaced([...placed, n])}>
-            {n}
+            {formatNumber(n)}
           </button>
         ))}
       </div>

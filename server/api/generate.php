@@ -36,6 +36,55 @@ const GENERATORS = [
     'times_tables' => 'Tables de multiplication. tables = les tables travaillées (ex. [2, 5, 10]).',
 ];
 
+// En plus au CM1.
+const GENERATORS_CM = [
+    'big_digit_value' => 'Trouver un chiffre (jusqu’aux centaines de mille) dans un grand nombre. max = plus grand nombre, jusqu’à 999999.',
+    'big_words_to_number' => 'Écrire en chiffres un grand nombre donné en lettres. max = plus grand nombre, jusqu’à 999999.',
+    'big_compare' => 'Comparer deux grands nombres avec <, >, =. max = plus grand nombre, jusqu’à 999999.',
+    'big_order' => 'Ranger 4 grands nombres. max = plus grand nombre, jusqu’à 999999.',
+    'add_near_tens' => 'Ajouter ou soustraire 8, 9, 18, 19, 28, 29, 38 ou 39. max ignoré.',
+    'times_10_100_1000' => 'Multiplier un entier par 10, 100 ou 1 000. max ignoré.',
+    'times_tens' => 'Multiplier par un nombre entier de dizaines ou de centaines (7 × 60). max ignoré.',
+    'times_4_5_8' => 'Multiplier de tête par 4, 5 ou 8. max ignoré.',
+    'divide_tables' => 'Divisions exactes des tables (42 ÷ 7). tables = les tables travaillées.',
+    'division_remainder' => 'Trouver le quotient ou le reste d’une division par un nombre à un chiffre. max ignoré.',
+    'fraction_of_quantity' => 'Un demi, un tiers, un quart, un cinquième ou un dixième d’une quantité. max ignoré.',
+    'fraction_between' => 'Encadrer une fraction entre deux entiers qui se suivent. max ignoré.',
+    'decimal_fraction' => 'Écrire une fraction décimale (sur 10 ou 100) avec une virgule. max ignoré.',
+    'decimal_compare' => 'Comparer deux décimaux jusqu’aux centièmes. max ignoré.',
+];
+
+// En plus au CM2.
+const GENERATORS_CM2 = [
+    'cm2_quantity_fraction' => 'Une fraction d’une quantité, comme trois quarts de 100 mètres. max ignoré.',
+    'cm2_equal_fractions' => 'Reconnaître deux fractions égales (2/3 = 8/12). max ignoré.',
+    'cm2_add_fractions' => 'Additionner ou soustraire deux fractions, un dénominateur étant multiple de l’autre. max ignoré.',
+    'cm2_usual_fractions' => 'L’écriture à virgule des fractions usuelles (1/4 = 0,25). max ignoré.',
+    'cm2_thousandths' => 'Écrire une fraction décimale sur 1000 avec une virgule. max ignoré.',
+    'cm2_compare_decimals' => 'Comparer deux décimaux jusqu’aux millièmes. max ignoré.',
+    'cm2_decimal_times_10' => 'Multiplier ou diviser un décimal par 10, 100 ou 1 000. max ignoré.',
+    'cm2_add_decimals' => 'Additionner de tête deux décimaux inférieurs à 10. max ignoré.',
+    'cm2_tens_times_tens' => 'Multiplier des dizaines, centaines ou milliers entre eux (30 × 400). max ignoré.',
+    'cm2_divide_4_8' => 'Diviser de tête par 4 ou par 8. max ignoré.',
+    'cm2_divisors' => 'Reconnaître un diviseur d’un nombre. max ignoré.',
+    'cm2_area' => 'L’aire d’un carré ou d’un rectangle, en cm². max ignoré.',
+    'cm2_durations' => 'Convertir des minutes et secondes, ou des heures et minutes. max ignoré.',
+];
+
+const MAX_CM1 = 999999;
+const MAX_CM2 = 999999999;
+
+// Les générateurs proposés à l'IA : au CM, ceux du CE1 qui servent encore, et les nouveaux.
+function generators_for(string $class): array
+{
+    if (!is_cm($class)) return GENERATORS;
+    $list = array_intersect_key(GENERATORS, array_flip(['add_two_numbers', 'sub_two_numbers', 'doubles_halves', 'times_tables'])) + GENERATORS_CM;
+    if ($class === 'cm1') return $list;
+    // Au CM2, les grands nombres vont jusqu'aux centaines de millions.
+    $list = str_replace(['centaines de mille)', '999999.'], ['centaines de millions)', MAX_CM2 . '.'], $list);
+    return $list + GENERATORS_CM2;
+}
+
 // ---------------------------------------------------------------------------
 // Schéma JSON imposé à la réponse de Claude
 // ---------------------------------------------------------------------------
@@ -50,7 +99,7 @@ function str_list(): array
     return ['type' => 'array', 'items' => ['type' => 'string']];
 }
 
-function week_schema(): array
+function week_schema(string $class = 'ce1'): array
 {
     $str = ['type' => 'string'];
     $int = ['type' => 'integer'];
@@ -77,7 +126,7 @@ function week_schema(): array
     $skill = ['anyOf' => [
         obj(['id' => $str, 'chapterId' => $str, 'subject' => ['enum' => SUBJECTS], 'label' => $str, 'source' => ['const' => 'bank'], 'items' => ['type' => 'array', 'items' => $item]]),
         obj(['id' => $str, 'chapterId' => $str, 'subject' => ['enum' => SUBJECTS], 'label' => $str, 'source' => ['const' => 'generator'],
-            'generator' => obj(['name' => ['enum' => array_keys(GENERATORS)], 'max' => $int, 'tables' => ['type' => 'array', 'items' => $int]])]),
+            'generator' => obj(['name' => ['enum' => array_keys(generators_for($class))], 'max' => $int, 'tables' => ['type' => 'array', 'items' => $int]])]),
     ]];
 
     return obj([
@@ -93,15 +142,30 @@ function week_schema(): array
     ]);
 }
 
-function week_system_prompt(): string
+function week_system_prompt(string $class = 'ce1'): string
 {
-    $generators = implode("\n", array_map(fn ($k, $v) => "- $k : $v", array_keys(GENERATORS), GENERATORS));
+    ['name' => $name, 'age' => $age] = CLASSES[$class];
+    $list = generators_for($class);
+    $generators = implode("\n", array_map(fn ($k, $v) => "- $k : $v", array_keys($list), $list));
+    $reading = is_cm($class)
+        ? 'L’enfant lit seul. Il peut aussi faire lire les textes à voix haute par la synthèse vocale du navigateur, en français.'
+        : 'L’enfant lit encore lentement : tout est lu à voix haute par la synthèse vocale du navigateur, en français.';
+    $tables = is_cm($class) ? 'times_tables et divide_tables' : 'times_tables';
+    $top = $class === 'cm2' ? '999 999 999' : '999 999';
+    $rules = !is_cm($class) ? '' : <<<TXT
+
+- Au $name, les leçons donnent la règle, la méthode étape par étape et un exemple traité, avec le vocabulaire de la classe (COD, dénominateur…).
+  « monde » regroupe l’histoire, la géographie et les sciences.
+- number : la réponse est un entier jusqu’à $top. Si la réponse est un décimal, une fraction ou un signe, utilise choice.
+- Écris une fraction avec une barre oblique (3/4), un décimal avec une virgule (4,17), un grand nombre avec une espace (34 605).
+- Pour un problème, « explain » donne les étapes du raisonnement.
+TXT;
     return <<<PROMPT
-Tu prépares la semaine de révision d’un élève de CE1 (7 ans) dans l’appli « Piou ».
+Tu prépares la semaine de révision d’un élève de $name ($age) dans l’appli « Piou ».
 Le parent t’envoie les photos des fiches de la semaine (leçons, mémos de mots, dictées, fiches de maths).
 Chaque fin de semaine, l’élève a une évaluation en classe : l’appli doit l’y préparer.
 
-L’enfant lit encore lentement : tout est lu à voix haute par la synthèse vocale du navigateur, en français.
+$reading
 
 Ce que tu produis :
 
@@ -135,16 +199,16 @@ Ce que tu produis :
    - source « generator » : pour le calcul et la numération, l’appli fabrique des questions toujours nouvelles.
      Utilise un générateur dès que la notion correspond :
 $generators
-     « tables » vaut [] sauf pour times_tables.
+     « tables » vaut [] sauf pour $tables.
 
 Règles importantes :
 - Reste fidèle aux fiches : mêmes mots, même texte de dictée, mêmes méthodes de calcul, même vocabulaire que la maîtresse.
   N’invente pas de notions qui ne sont pas sur les fiches (tu peux ajouter des révisions proches si une fiche y fait référence).
 - Prévois toujours au moins une compétence « écrire les mots de la dictée » (dictee) si une dictée est sur les fiches,
   et une compétence avec les phrases du texte (dictee, sentence = true).
-- Les distracteurs sont plausibles pour un CE1 (erreurs de son, de lettre muette, de doublement), jamais absurdes.
+- Les distracteurs sont plausibles pour un $name (erreurs de son, de lettre muette, de doublement), jamais absurdes.
 - Phrases courtes, vocabulaire simple, tutoiement, ton encourageant.
-- Vérifie chaque réponse : elle doit être juste et unique.
+- Vérifie chaque réponse : elle doit être juste et unique.$rules
 PROMPT;
 }
 
@@ -156,7 +220,7 @@ PROMPT;
  * @param list<array{mediaType: string, data: string}> $photos
  * @param string $theme Sans photo : le thème choisi par le parent (ex. « Maths : les tables de 3 et 4 »).
  */
-function generate_week(array $photos, string $evaluationLabel, string $notes, string $theme = ''): array
+function generate_week(array $photos, string $evaluationLabel, string $notes, string $theme = '', string $class = 'ce1'): array
 {
     $apiKey = config()['anthropic_api_key'] ?? '';
     if ($apiKey === '') fail(503, 'La création par IA n’est pas encore configurée (clé API manquante).');
@@ -170,7 +234,7 @@ function generate_week(array $photos, string $evaluationLabel, string $notes, st
         ? "Voici les fiches de la semaine. L’évaluation est prévue le $evaluationLabel."
         : "Il n’y a pas de fiche cette fois : le parent a choisi un thème de révision. L’évaluation est prévue le $evaluationLabel.\n"
             . "Thème : $theme\n"
-            . "Prépare les leçons et les exercices de ce thème, conformes au programme officiel de CE1, avec les méthodes "
+            . "Prépare les leçons et les exercices de ce thème, conformes au programme officiel de " . CLASSES[$class]['name'] . ", avec les méthodes "
             . "et le vocabulaire habituels en classe. Pas de dictée ni de texte de lecture, sauf si le thème en parle. "
             . "« summary » dit au parent ce que tu as prévu.";
     if ($notes !== '') $request .= "\nPrécisions du parent : $notes";
@@ -178,7 +242,7 @@ function generate_week(array $photos, string $evaluationLabel, string $notes, st
 
     // Le schéma de la semaine est trop gros pour la sortie structurée de l'API (« compiled grammar is too large »,
     // même entièrement à plat) : il est donné dans le prompt, et clean_week revérifie toute la réponse.
-    $week = claude_json(week_system_prompt(), $content, week_schema(), 'high', strict: false, errors: $photos ? [
+    $week = claude_json(week_system_prompt($class), $content, week_schema($class), 'high', strict: false, errors: $photos ? [
         'bad_request' => 'Les photos n’ont pas pu être lues. Essaie avec moins de photos, bien nettes.',
         'refusal' => 'L’IA n’a pas pu traiter ces photos. Essaie avec d’autres photos.',
         'max_tokens' => 'Trop de fiches d’un coup : essaie avec moins de photos.',
@@ -186,6 +250,12 @@ function generate_week(array $photos, string $evaluationLabel, string $notes, st
         'refusal' => 'L’IA n’a pas pu préparer ce thème. Essaie de le formuler autrement.',
         'max_tokens' => 'Ce thème est trop vaste : essaie un thème plus précis.',
     ]);
+    // Au CM1, les grands nombres s'arrêtent à 999 999, même si l'IA en demande plus.
+    if ($class !== 'cm2') {
+        foreach (is_array($week['skills'] ?? null) ? $week['skills'] : [] as $i => $sk) {
+            if (isset($sk['generator']['max'])) $week['skills'][$i]['generator']['max'] = min((int) $sk['generator']['max'], MAX_CM1);
+        }
+    }
     return clean_week($week);
 }
 
@@ -386,8 +456,8 @@ function clean_item(mixed $it): ?array
             return ['type' => 'sort', 'prompt' => s($it['prompt'] ?? '') ?: 'Range chaque mot dans la bonne colonne.', 'columns' => array_values($columns), 'chips' => $chips];
         case 'number':
             $raw = $it['answer'] ?? null; // sans grammaire imposée, la réponse peut arriver en texte (« 26 »)
-            $answer = is_int($raw) ? $raw : (is_string($raw) && preg_match('/^\d{1,4}$/', trim($raw)) ? (int) trim($raw) : null);
-            if ($answer === null || $answer < 0 || $answer > 9999 || s($it['prompt'] ?? '') === '') return null;
+            $answer = is_int($raw) ? $raw : (is_string($raw) && preg_match('/^\d{1,9}$/', $raw = preg_replace('/[\s\x{00A0}\x{202F}]/u', '', $raw)) ? (int) $raw : null);
+            if ($answer === null || $answer < 0 || $answer > MAX_CM2 || s($it['prompt'] ?? '') === '') return null;
             return ['type' => 'number', 'prompt' => s($it['prompt']), 'show' => s($it['show'] ?? '', 60), 'answer' => $answer, 'explain' => s($it['explain'] ?? '')];
     }
     return null;
@@ -432,10 +502,11 @@ function clean_week(array $week): array
         if ($label === '') continue;
         if (($sk['source'] ?? '') === 'generator') {
             $name = $sk['generator']['name'] ?? '';
-            if (!isset(GENERATORS[$name])) continue;
+            $big = isset(GENERATORS_CM[$name]) || isset(GENERATORS_CM2[$name]);
+            if (!$big && !isset(GENERATORS[$name])) continue;
             $max = (int) ($sk['generator']['max'] ?? 0);
             $tables = array_values(array_filter(array_map('intval', is_array($sk['generator']['tables'] ?? null) ? $sk['generator']['tables'] : []), fn ($t) => $t >= 1 && $t <= 10));
-            $skills[$id] = $base + ['source' => 'generator', 'generator' => ['name' => $name, 'max' => max(10, min($max ?: 999, 999)), 'tables' => $tables]];
+            $skills[$id] = $base + ['source' => 'generator', 'generator' => ['name' => $name, 'max' => max(10, min($max ?: ($big ? MAX_CM1 : 999), $big ? MAX_CM2 : 999)), 'tables' => $tables]];
         } else {
             $items = array_values(array_filter(array_map('clean_item', is_array($sk['items'] ?? null) ? array_slice($sk['items'], 0, 12) : [])));
             // Une question de compréhension n'a de sens que si la leçon contient un texte.

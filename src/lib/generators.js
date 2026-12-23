@@ -1,6 +1,8 @@
 // Générateurs de questions de maths : une question différente à chaque appel.
 // L'IA choisit le générateur qui correspond aux fiches (server/api/generate.php > GENERATORS).
 import { describeNumber, numberToWords } from './numbers.js';
+import { generatorsCm } from './generatorsCm.js';
+import { generatorsCm2 } from './generatorsCm2.js';
 import { pick, randInt, shuffle } from './random.js';
 
 const clampMax = (max, fallback) => Math.max(10, Math.min(Number(max) || fallback, 999));
@@ -11,6 +13,9 @@ function numberUpTo(max) {
 }
 
 export const generators = {
+  ...generatorsCm,
+  ...generatorsCm2,
+
   number_blocks({ max }) {
     const n = numberUpTo(max);
     const c = Math.floor(n / 100);

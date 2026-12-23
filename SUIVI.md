@@ -76,6 +76,41 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
   avec ces sons. Un jeu qui n'a pas assez de matière affiche 🔒. Mots découpés en sons dans `src/cp/lexique.js`.
 - **Reste** : étape 2 (écriture, dictée, problèmes, se repérer), étape 3 (semaine préparée par l'IA avec des consignes CP).
 
+### 23/12/2026 (suite) : classe de CM1, étape 1
+- **Niveau `cm1`** : mêmes écrans que le CE1 (cours, examens, semaines à partir des photos, évaluations sur un thème).
+- **Programme** : `server/api/programme_cm1.php`, français (27 modules) et maths (28), d'après les programmes du cycle 3
+  (BO n° 16 du 17/04/2025). Identifiants préfixés `cm1-`, à ne pas renommer (clés des cours et examens enregistrés).
+- **IA selon la classe** : `CLASSES` dans `programme.php` ; les consignes du CE1 sont inchangées.
+- **Semaines** : 14 générateurs de plus (`src/lib/generatorsCm.js`) : nombres jusqu'à 999 999, fractions, décimaux, divisions.
+- **Affichage** : « 3/4 » est dessiné en fraction et lu « 3 quarts ». Lecture automatique coupée par défaut au CM1.
+
+### 23/12/2026 (suite) : classe de CM2, étape 1
+- **Niveau `cm2`**, sur la même base que le CM1. Programme dans `server/api/programme_cm2.php` : français (28 modules), maths (29),
+  identifiants préfixés `cm2-`.
+- **Limites données à l'IA** : entiers jusqu'à 999 999 999, décimaux jusqu'aux millièmes, fractions de dénominateur 60 au plus.
+- **Semaines** : 13 générateurs de plus que le CM1 (`src/lib/generatorsCm2.js`) : fractions, millièmes, aires, durées, diviseurs.
+- **Reste pour le CM** : étape 2 (autres matières, calcul mental chronométré), étape 3 (révisions espacées, « Prêt pour la 6e »).
+- **À vérifier** : la vraie IA n'a pas encore été essayée au CM1 ni au CM2 (tests faits avec une fausse IA).
+
+### 23/12/2026 (suite) : les autres matières au CM1 et au CM2
+- **Six matières de plus par classe** : histoire, géographie, sciences, anglais, EMC, arabe. CM1 : 77 modules de plus
+  (132 en tout) ; CM2 : 83 de plus (140 en tout). Dans `programme_cm1.php` et `programme_cm2.php`.
+- **Les deux classes ne suivent pas les mêmes textes en 2026-2027** : le CM1 a les nouveaux programmes de 2026 (histoire-géo,
+  sciences, langues), le CM2 garde les anciens (2020 et 2023). EMC : texte de 2024 pour les deux. Arabe : hors programme officiel.
+- **À faire pour la rentrée 2027** : passer le CM2 aux programmes de 2026 en histoire-géo, sciences et anglais (nouveaux modules,
+  avec de nouveaux identifiants).
+- **Consignes à l'IA par matière** : `subject_rules()` dans `catalogue.php`. Rien ne change pour le CE1, le français et les maths.
+- « 14/07 » n'est plus dessiné comme une fraction.
+
+### 23/12/2026 (suite) : limite d'utilisation de l'IA pendant l'essai
+- **Par compte parent, tous enfants compris** : 5 examens par jour et 2 semaines de révision pour tout l'essai (réglables dans l'admin).
+  Une évaluation sur un thème compte pour un examen, et aussi pour une semaine si elle a des leçons et exercices.
+- **Comptes « Sans limite »** : jamais bloqués. « Remettre l'essai » remet les compteurs à zéro, « +7 jours » non.
+- **Technique** : `server/api/quota.php`, table `pe_ai_usage` créée toute seule. Réservation avant l'appel à l'IA, rendue en cas d'échec
+  (10 échecs par jour au plus). Supprimer un examen ou un enfant ne rend rien.
+- **Non limité** : la rédaction des cours, faite une seule fois par module pour tout le monde.
+- **À revoir avec le paiement** : un compte qui a une date de fin d'accès est traité comme un essai.
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

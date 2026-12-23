@@ -18,7 +18,27 @@ function below100(n) {
   return 'quatre-vingt-' + UNITS[10 + u];
 }
 
+// 34605 → « 34 605 » (espace insécable) ; jusqu'à 4 chiffres, on n'espace pas.
+export const formatNumber = (n) => {
+  const t = String(n);
+  return /^\d{5,}$/.test(t) ? t.replace(/\B(?=(\d{3})+$)/g, '\u00a0') : t;
+};
+
 export function numberToWords(n) {
+  if (n >= 1000000) {
+    const millions = Math.floor(n / 1000000);
+    const rest = n % 1000000;
+    // « million » est un nom : il prend un s, et vingt et cent aussi devant lui (quatre-vingts-millions).
+    const head = `${numberToWords(millions)}-million${millions > 1 ? 's' : ''}`;
+    return rest === 0 ? head : head + '-' + numberToWords(rest);
+  }
+  if (n >= 1000) {
+    const thousands = Math.floor(n / 1000);
+    const rest = n % 1000;
+    // Devant « mille », vingt et cent restent sans s : quatre-vingt-mille, deux-cent-mille.
+    const head = thousands === 1 ? 'mille' : numberToWords(thousands).replace(/(vingt|cent)s$/, '$1') + '-mille';
+    return rest === 0 ? head : head + '-' + numberToWords(rest);
+  }
   if (n < 100) return below100(n);
   const c = Math.floor(n / 100);
   const rest = n % 100;

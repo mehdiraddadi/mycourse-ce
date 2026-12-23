@@ -107,6 +107,7 @@ function AdminContent({ data, call, list, setList, selectedId, setSelectedId }) 
       <div className="admin-settings">
         <SignupSetting open={data.signupOpen} call={call} />
         <TrialSetting days={data.trialDays} call={call} />
+        <LimitsSetting exams={data.trialExams} weeks={data.trialWeeks} call={call} />
       </div>
       <ParentsTable data={data} call={call} list={list} setList={setList} onOpen={setSelectedId} onAdd={() => setAdding((a) => !a)} adding={adding} />
       {adding && <NewParent call={call} onCreated={() => setAdding(false)} />}
@@ -339,6 +340,36 @@ function TrialSetting({ days, call }) {
   );
 }
 
+// L'IA est payée par la clé du site : ces limites ne concernent que les comptes en essai.
+function LimitsSetting({ exams, weeks, call }) {
+  const [e1, setExams] = useState(String(exams));
+  const [w1, setWeeks] = useState(String(weeks));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setExams(String(exams)); setWeeks(String(weeks)); }, [exams, weeks]);
+  const ok = (v) => v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 100;
+  const changed = Number(e1) !== exams || Number(w1) !== weeks;
+  return (
+    <form
+      className="card admin-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        await call('admin_settings', { trialExams: Number(e1), trialWeeks: Number(w1) });
+        setBusy(false);
+      }}
+    >
+      <label htmlFor="trial-exams">Essai gratuit : examens par jour</label>
+      <input id="trial-exams" type="number" min="0" max="100" value={e1} onChange={(e) => setExams(e.target.value)} />
+      <label htmlFor="trial-weeks">Essai gratuit : semaines de révision en tout</label>
+      <div className="admin-row">
+        <input id="trial-weeks" type="number" min="0" max="100" value={w1} onChange={(e) => setWeeks(e.target.value)} />
+        <button type="submit" className="secondary-btn" disabled={busy || !ok(e1) || !ok(w1) || !changed}>Enregistrer</button>
+      </div>
+      <p className="hint">Par compte parent, tous enfants compris. Les comptes « Sans limite » ne sont pas concernés.</p>
+    </form>
+  );
+}
+
 // « sans limite », « essai jusqu'au … » ou « expiré le … ».
 function accessLabel(access) {
   if (access.unlimited) return 'Sans limite';
@@ -379,6 +410,7 @@ function ParentCard({ parent, childrenList, parents, call }) {
 
       <h4>Accès</h4>
       <p className={parent.access.expired ? 'error' : 'muted small'}>{accessLabel(parent.access)}</p>
+      <p className="muted small">Créés par l’IA : {parent.usage.exams} examen{parent.usage.exams > 1 ? 's' : ''} aujourd’hui, {parent.usage.weeks} semaine{parent.usage.weeks > 1 ? 's' : ''} en tout.</p>
       <div className="admin-row">
         {!parent.access.unlimited && (
           <button type="button" className="secondary-btn" disabled={busy} onClick={() => run('admin_parent_access', { mode: 'unlimited' }, 'Compte sans limite.')}>Sans limite</button>

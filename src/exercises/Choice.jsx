@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Fractions from '../components/Fractions.jsx';
 import SpeakButton from '../components/SpeakButton.jsx';
 import Story from '../components/Story.jsx';
 import { speak } from '../lib/speech.js';
@@ -21,7 +22,7 @@ export default function Choice({ item, locked, onAnswer }) {
           <span aria-hidden="true">👂</span> Écouter le mot
         </button>
       )}
-      {item.show && <div className="show-big">{item.show}</div>}
+      {item.show && <div className="show-big"><Fractions text={item.show} /></div>}
       <div className={`options ${item.layout === 'column' ? 'column' : ''}`}>
         {item.options.map((option) => {
           let state = '';
@@ -30,7 +31,7 @@ export default function Choice({ item, locked, onAnswer }) {
           return (
             <div key={option} className="option-wrap">
               <button type="button" className={`option ${state}`} disabled={locked} onClick={() => choose(option)}>
-                {option}
+                <Fractions text={option} />
               </button>
               {!item.listen && <SpeakButton text={option} className="mini" />}
             </div>

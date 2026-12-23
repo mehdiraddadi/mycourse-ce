@@ -1,7 +1,7 @@
 <?php
-// Le programme de CE1 : matières > rubriques > modules.
+// Les programmes par classe : matières > rubriques > modules. Ici le CE1 ; le CM1 et le CM2 sont dans programme_cm1.php et programme_cm2.php.
 // Chaque module a un cours et des examens rédigés par Claude (catalogue.php).
-// « description » dit à l'IA ce que le module doit couvrir, au niveau CE1.
+// « description » dit à l'IA ce que le module doit couvrir, au niveau de la classe.
 // format : classique (QCM et réponses courtes) ou dictee (mots / phrases à écrire).
 declare(strict_types=1);
 
@@ -10,12 +10,60 @@ function m(string $id, string $group, string $title, string $emoji, string $desc
     return compact('id', 'group', 'title', 'emoji', 'description', 'format');
 }
 
-function programme(): array
-{
-    static $subjects = null;
-    if ($subjects !== null) return $subjects;
+require_once __DIR__ . '/programme_cm1.php';
+require_once __DIR__ . '/programme_cm2.php';
 
-    $subjects = [
+// Les classes avec cours, examens et semaines préparés par l'IA. « monde » : le nom de cette matière dans la classe.
+const CLASSES = [
+    'ce1' => ['name' => 'CE1', 'age' => '7 ans', 'monde' => 'Questionner le monde'],
+    'cm1' => ['name' => 'CM1', 'age' => '9 ans', 'monde' => 'Histoire, géographie et sciences'],
+    'cm2' => ['name' => 'CM2', 'age' => '10 ans', 'monde' => 'Histoire, géographie et sciences'],
+];
+
+// Cours moyen : l'enfant lit seul, les consignes données à l'IA sont complétées.
+function is_cm(string $class): bool
+{
+    return $class === 'cm1' || $class === 'cm2';
+}
+
+// Grande section et CP n'ont pas ces cours : le parent y voit ceux du CE1, comme avant.
+function course_class(?string $level): string
+{
+    return isset(CLASSES[$level ?? '']) ? $level : 'ce1';
+}
+
+function programme(string $class = 'ce1'): array
+{
+    static $cache = [];
+    if (isset($cache[$class])) return $cache[$class];
+    $subjects = match ($class) {
+        'cm1' => programme_cm1(),
+        'cm2' => programme_cm2(),
+        default => programme_ce1(),
+    };
+    foreach ($subjects as &$s) {
+        foreach ($s['modules'] as &$mod) $mod += ['subject' => $s['id'], 'class' => $class];
+        unset($mod);
+    }
+    unset($s);
+    return $cache[$class] = $subjects;
+}
+
+function find_module(string $id): ?array
+{
+    foreach (array_keys(CLASSES) as $class) {
+        foreach (programme($class) as $s) {
+            foreach ($s['modules'] as $mod) {
+                if ($mod['id'] === $id) return $mod + ['subjectTitle' => $s['title'], 'color' => $s['color']];
+            }
+        }
+    }
+    return null;
+}
+
+function programme_ce1(): array
+{
+    return [
         [
             'id' => 'francais', 'title' => 'Français', 'emoji' => '📚', 'color' => 'orange',
             'groups' => ['Les sons', 'Orthographe', 'Grammaire', 'Conjugaison', 'Vocabulaire', 'Dictée', 'Lecture'],
@@ -156,18 +204,4 @@ function programme(): array
             ],
         ],
     ];
-    foreach ($subjects as &$s) {
-        foreach ($s['modules'] as &$mod) $mod['subject'] = $s['id'];
-    }
-    return $subjects;
-}
-
-function find_module(string $id): ?array
-{
-    foreach (programme() as $s) {
-        foreach ($s['modules'] as $mod) {
-            if ($mod['id'] === $id) return $mod + ['subjectTitle' => $s['title'], 'color' => $s['color']];
-        }
-    }
-    return null;
 }

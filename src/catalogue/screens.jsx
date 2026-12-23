@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Piou from '../components/Piou.jsx';
 import { api } from '../lib/api.js';
+import { isUpper } from '../lib/classes.js';
 import { navigate, withChild } from '../lib/route.js';
 import { speak } from '../lib/speech.js';
 import {
@@ -146,7 +147,7 @@ export function ChildHome({ child, week, weekProgress, weeks = [], currentWeekId
   return (
     <main className="screen c-home">
       <header className="c-hello pop-in">
-        <Piou size={84} mood="happy" onClick={() => speak(`Bonjour ${child.firstName} ! ${greeting}`)} />
+        <Piou size={isUpper(child.level) ? 60 : 84} mood="happy" onClick={() => speak(`Bonjour ${child.firstName} ! ${greeting}`)} />
         <div className="c-hello-text">
           <h1>Bonjour {child.firstName} !</h1>
           <p>{greeting}</p>
@@ -281,7 +282,7 @@ export function SubjectPage({ subjectId, childId, role }) {
         <div>
           <h1>{subject.title}</h1>
           <p>
-            {subject.modules.length} modules du programme de CE1
+            {subject.modules.length} modules du programme de {data.className}
             {role === 'parent' && data.child ? ` · ${data.child.firstName}` : ''}
           </p>
         </div>
@@ -434,7 +435,7 @@ export function ModulePage({ moduleId, childId, role, subjects }) {
 
 const COURSE_WORDS = [
   'Piou taille ses crayons',
-  'Il ouvre son grand livre de CE1',
+  'Il ouvre son grand livre',
   'Il cherche les meilleurs exemples',
   'Il dessine les schémas',
   'Il relit tout bien attentivement',

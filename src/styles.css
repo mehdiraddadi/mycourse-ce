@@ -297,7 +297,7 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 .order-slots { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; }
 .order-slot-wrap { display: inline-flex; align-items: center; gap: 6px; }
 .order-slot {
-  width: 92px; height: 64px; border: 3px dashed var(--primary); border-radius: 14px; background: var(--card);
+  min-width: 92px; padding: 0 8px; white-space: nowrap; height: 64px; border: 3px dashed var(--primary); border-radius: 14px; background: var(--card);
   font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 1.6rem;
 }
 .order-slot.filled { border-style: solid; border-color: var(--line); }
@@ -594,6 +594,8 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 [data-color="bleu"] { --c: #2f80ed; --cd: #1c62c4; --cs: #e0edfd; --on: #fff; }
 [data-color="rose"] { --c: #e0558a; --cd: #b93a6b; --cs: #fde5ee; --on: #fff; }
 [data-color="jaune"] { --c: #e09a12; --cd: #b37808; --cs: #fff1d2; --on: #fff; }
+[data-color="brique"] { --c: #b4553a; --cd: #8c3d26; --cs: #f8e4dd; --on: #fff; }
+[data-color="turquoise"] { --c: #0f93ad; --cd: #0a6f84; --cs: #d8f2f7; --on: #fff; }
 
 .pop-in { animation: c-pop-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; animation-delay: calc(var(--i, 0) * 45ms); }
 @keyframes c-pop-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
@@ -886,7 +888,8 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 
 @media (max-width: 480px) {
   .c-big-btn { min-height: 110px; font-size: 1.05rem; }
-  .c-subject-grid, .c-module-grid { grid-template-columns: 1fr 1fr; }
+  .c-subject-grid, .c-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .c-module-card { overflow-wrap: anywhere; hyphens: auto; }
   .c-q-text { font-size: 1.15rem; }
 }
 .c-list .card, .c-corrections .card { margin-bottom: 0; }
@@ -1047,6 +1050,11 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 }
 .class-option small { color: var(--muted); font-size: 0.8rem; line-height: 1.3; }
 .class-option.on { border-color: var(--primary); background: #fff1e6; }
+
+/* Fractions l'une au-dessus de l'autre */
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.15; font-size: 0.85em; margin: 0 0.15em; }
+.frac > span:first-child { border-bottom: 2px solid currentColor; padding: 0 0.2em; }
+.frac > span:last-child { padding: 0 0.2em; }
 
 /* CP : consigne écrite, mots et nombres */
 .gs-written { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.3; max-width: 420px; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Fractions from '../components/Fractions.jsx';
 import Jump from '../components/Jump.jsx';
 import Piou from '../components/Piou.jsx';
 import SpeakButton from '../components/SpeakButton.jsx';
@@ -62,7 +63,7 @@ export default function Session({ step, items, autoRead, onQuit, onFinish }) {
       <section className="question" key={index}>
         <div className="prompt">
           <SpeakButton text={promptSpeech} />
-          <h2>{item.prompt}</h2>
+          <h2><Fractions text={item.prompt} /></h2>
         </div>
         {item.retry && <p className="retry-tag">🔁 Tu t’étais trompé : on réessaie !</p>}
         <Exercise item={item} locked={!!feedback} onAnswer={handleAnswer} />
@@ -75,12 +76,12 @@ export default function Session({ step, items, autoRead, onQuit, onFinish }) {
             <div className="feedback-text">
               <strong>{feedback.msg}</strong>
               {!feedback.ok && feedback.answer && (
-                <p>La bonne réponse : <b>{feedback.answer.text}</b></p>
+                <p>La bonne réponse : <b><Fractions text={feedback.answer.text} /></b></p>
               )}
               {!feedback.ok && feedback.correction?.length > 0 && (
                 <ul className="correction">{feedback.correction.map((c) => <li key={c}>{c}</li>)}</ul>
               )}
-              {!feedback.ok && item.explain && <p className="explain">{item.explain}</p>}
+              {!feedback.ok && item.explain && <p className="explain"><Fractions text={item.explain} /></p>}
             </div>
           </div>
           {!feedback.ok && item.hint && <Jump start={item.hint.start} steps={item.hint.steps} />}

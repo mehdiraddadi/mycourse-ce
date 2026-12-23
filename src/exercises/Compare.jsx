@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatNumber } from '../lib/numbers.js';
 
 const SIGNS = [
   { sign: '<', label: 'plus petit' },
@@ -22,9 +23,9 @@ export default function Compare({ item, locked, onAnswer }) {
   return (
     <div className="exercise">
       <div className="compare-row">
-        <span>{item.a}</span>
+        <span>{item.labels?.[0] ?? formatNumber(item.a)}</span>
         <span className={`gap sign ${locked ? (picked === answer ? 'right' : 'wrong') : ''}`}>{shown ?? ' '}</span>
-        <span>{item.b}</span>
+        <span>{item.labels?.[1] ?? formatNumber(item.b)}</span>
       </div>
       <div className="options signs">
         {SIGNS.map(({ sign, label }) => (

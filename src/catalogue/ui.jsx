@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Blocks from '../components/Blocks.jsx';
+import Fractions from '../components/Fractions.jsx';
 import Piou from '../components/Piou.jsx';
 import { api } from '../lib/api.js';
 import { navigate } from '../lib/route.js';
@@ -66,7 +67,7 @@ const ARABIC = /([؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿](?:[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿‌‍ ]*
 
 // Les mots arabes s'écrivent de droite à gauche, et se lisent quand on les touche.
 export function Inline({ text }) {
-  if (!ARABIC.test(text)) return text;
+  if (!ARABIC.test(text)) return <Fractions text={text} />;
   return text.split(ARABIC).map((part, i) =>
     i % 2 ? (
       <bdi

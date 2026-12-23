@@ -4,7 +4,10 @@ import ThemePage from './Theme.jsx';
 import { CoursePage, ModulePage, SubjectPage } from './screens.jsx';
 
 // Couleur de chaque matière (cartes, bandeaux, boutons).
-export const SUBJECT_COLORS = { francais: 'orange', maths: 'violet', monde: 'vert', anglais: 'bleu', emc: 'rose', arabe: 'jaune' };
+export const SUBJECT_COLORS = {
+  francais: 'orange', maths: 'violet', monde: 'vert', anglais: 'bleu', emc: 'rose', arabe: 'jaune',
+  histoire: 'brique', geographie: 'turquoise', sciences: 'vert',
+};
 
 // « /theme/:id/entrainement » n'en fait pas partie : c'est l'appli de révision (ChildApp) qui l'affiche.
 export const isCatalogueRoute = (path) => /^\/(matiere|module|cours|examen)\//.test(path) || /^\/theme\/\d+$/.test(path);

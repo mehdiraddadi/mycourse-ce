@@ -3,9 +3,10 @@ import Piou from '../components/Piou.jsx';
 import { SubjectCard } from '../catalogue/screens.jsx';
 import { week as exampleWeek } from '../data/semaine.js';
 import { api } from '../lib/api.js';
+import { className, isUpper, mondeLabel } from '../lib/classes.js';
 import { navigate, withChild } from '../lib/route.js';
 import { currentWeekRecord, nextFriday, preparePhoto } from '../lib/photos.js';
-import { DEFAULT_SETTINGS, normalizeProgress, skillLevel, weekProgress } from '../lib/storage.js';
+import { normalizeProgress, settingsOf, skillLevel, weekProgress } from '../lib/storage.js';
 import { SUBJECTS, weekFromData } from '../lib/weekFromData.js';
 import { PasswordInput } from './Auth.jsx';
 import { Block } from './Lesson.jsx';
@@ -26,6 +27,8 @@ const CLASSES = [
   { id: 'gs', label: 'Grande section', hint: '5 ans, ne lit pas encore : Piou lit tout, réponses en images' },
   { id: 'cp', label: 'CP', hint: '6 ans, apprend à lire : jeux de lecture avec les sons vus en classe, nombres et calcul' },
   { id: 'ce1', label: 'CE1', hint: '7 ans : semaines de révision, programme et évaluations' },
+  { id: 'cm1', label: 'CM1', hint: '9 ans : tout le programme (français, maths, histoire, géographie, sciences, anglais, EMC, arabe), semaines de révision et évaluations' },
+  { id: 'cm2', label: 'CM2', hint: '10 ans : tout le programme (français, maths, histoire, géographie, sciences, anglais, EMC, arabe), semaines de révision et évaluations' },
 ];
 
 // Les classes en jeux (sans semaines ni évaluations par IA).
@@ -43,6 +46,8 @@ function lastActivity(progress) {
   if (!dates.length) return 'Pas encore commencé';
   return 'Dernière séance : ' + new Date(dates.at(-1)).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
+
+const subjectName = (id, level) => (id === 'monde' ? mondeLabel(level) : SUBJECTS[id]);
 
 const runtimeWeek = (record) => (record ? weekFromData(record) : exampleWeek);
 
@@ -78,6 +83,17 @@ function TrialBanner({ access }) {
   );
 }
 
+// Ce qu'il reste à préparer avec l'IA pendant l'essai (rien pour un compte sans limite).
+function QuotaNote({ quota }) {
+  if (!quota) return null;
+  const s = (n) => (n > 1 ? 's' : '');
+  return (
+    <p className="trial-banner">
+      Il te reste {quota.weeksLeft} semaine{s(quota.weeksLeft)} de révision sur {quota.weeks} pour l’essai, et {quota.examsLeft} examen{s(quota.examsLeft)} sur {quota.exams} aujourd’hui.
+    </p>
+  );
+}
+
 export default function ParentApp({ me, onRefresh, onLogout }) {
   const [view, setView] = useState({ name: 'list' });
   const child = view.childId && me.children.find((c) => c.id === view.childId);
@@ -90,6 +106,7 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
     return (
       <NewWeek
         child={child}
+        quota={me.quota}
         onBack={() => toChild(child.id)}
         onCreated={async (week) => {
           await onRefresh();
@@ -102,6 +119,7 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
     return (
       <NewTheme
         child={child}
+        quota={me.quota}
         onBack={() => toChild(child.id)}
         onCreated={async ({ examId }) => {
           await onRefresh();
@@ -154,6 +172,7 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
       </div>
       <p className="muted small">Connecté : {me.parent.email}</p>
       <TrialBanner access={me.access} />
+      <QuotaNote quota={me.quota} />
 
       {me.children.length === 0 && (
         <section className="card">
@@ -284,7 +303,9 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
   const week = useMemo(() => runtimeWeek(record), [record]);
   const progress = weekProgress(allProgress, week.id);
   const current = currentWeekRecord(child.weeks);
-  const settings = { ...DEFAULT_SETTINGS, ...child.settings };
+  const settings = settingsOf(child);
+  // Au CM, pas de semaine d'exemple : elle est de niveau CE1.
+  const showWeek = !week.example || !isUpper(child.level);
   const missedCount = Object.keys(progress.missed).length;
   const [confirm, setConfirm] = useState(null); // 'reset' | 'delete'
   const [newPassword, setNewPassword] = useState('');
@@ -307,7 +328,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
   return (
     <main className="screen parent">
       <TopBar title={child.firstName} onBack={onBack} />
-      <p className="muted small">Identifiant : <b>{child.username}</b> · {parcours ? parcours.name : 'CE1'} · {lastActivity(allProgress)}</p>
+      <p className="muted small">Identifiant : <b>{child.username}</b> · {parcours ? parcours.name : className(child.level)} · {lastActivity(allProgress)}</p>
 
       {child.level === 'cp' && (
         <SoundsPicker saved={settings.cpSounds} firstName={child.firstName} busy={busy} onSave={(cpSounds) => changeSetting({ cpSounds })} />
@@ -342,7 +363,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
       <section className="card">
         <h3>Évaluations sur un thème</h3>
         <p className="muted small">
-          Choisis un thème (« les tables de 3 et 4 », « le son o : o, au, eau »…) ou prends des fiches en photo :
+          Choisis un thème ({isUpper(child.level) ? '« les fractions », « le passé composé »' : '« les tables de 3 et 4 », « le son o : o, au, eau »'}…) ou prends des fiches en photo :
           l’IA prépare l’évaluation, et si tu veux des leçons et des exercices pour réviser. Tu relis l’évaluation avant que {child.firstName} la voie.
         </p>
         {child.themes?.length > 0 && (
@@ -366,6 +387,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
         <button type="button" className="primary-btn" onClick={onNewTheme} disabled={!aiReady}>✨ Nouvelle évaluation</button>
       </section>
 
+      {showWeek && (<>
       <section className="card">
         <h3>{week.title}{week.example ? ' (en attendant tes fiches)' : ''}</h3>
         <ul className="parent-list">
@@ -392,7 +414,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
           .filter((subject) => Object.values(week.skills).some((s) => s.subject === subject))
           .map((subject) => (
             <div key={subject}>
-              <h4>{SUBJECTS[subject]}</h4>
+              <h4>{subjectName(subject, child.level)}</h4>
               <ul className="parent-list">
                 {Object.entries(week.skills)
                   .filter(([, s]) => s.subject === subject)
@@ -413,6 +435,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
           ))}
       </section>
 
+      </>)}
       </>)}
 
       <section className="card">
@@ -580,7 +603,7 @@ function PhotoPicker({ photos, setPhotos, preparing, setPreparing }) {
   );
 }
 
-function NewWeek({ child, onBack, onCreated }) {
+function NewWeek({ child, quota, onBack, onCreated }) {
   const [date, setDate] = useState(nextFriday);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
@@ -592,6 +615,7 @@ function NewWeek({ child, onBack, onCreated }) {
   return (
     <main className="screen parent">
       <TopBar title={`Nouvelle semaine pour ${child.firstName}`} onBack={onBack} />
+      <QuotaNote quota={quota} />
       <form
         className="card"
         onSubmit={(e) => {
@@ -649,6 +673,21 @@ const THEME_EXAMPLES = {
   arabe: 'Ex. « les lettres de l’alphabet », « les couleurs »',
   autre: 'Décris ce que l’évaluation doit vérifier',
 };
+const THEME_EXAMPLES_CM = {
+  ...THEME_EXAMPLES,
+  francais: 'Ex. « le passé composé », « COD et COI », « a / à, ce / se »',
+  maths: 'Ex. « les fractions », « comparer des nombres décimaux », « la division »',
+  monde: 'Ex. « la Révolution française », « les fleuves de France », « le système digestif »',
+  anglais: 'Ex. « se présenter », « dire l’heure », « ce que j’aime »',
+  emc: 'Ex. « les symboles de la République », « le harcèlement »',
+};
+const THEME_EXAMPLES_CM2 = {
+  ...THEME_EXAMPLES_CM,
+  francais: 'Ex. « le passé simple », « l’attribut du sujet », « l’accord du participe passé »',
+  maths: 'Ex. « l’aire du rectangle », « les nombres décimaux », « additionner des fractions »',
+  monde: 'Ex. « la Première Guerre mondiale », « l’Union européenne », « les volcans et les séismes »',
+};
+const themeExamples = (level) => (level === 'cm2' ? THEME_EXAMPLES_CM2 : isUpper(level) ? THEME_EXAMPLES_CM : THEME_EXAMPLES);
 const THEME_WAIT = [
   'Il lit le thème…',
   'Il repère ce qu’il faut savoir',
@@ -658,7 +697,7 @@ const THEME_WAIT = [
   'Presque prêt… respire un grand coup',
 ];
 
-function NewTheme({ child, onBack, onCreated }) {
+function NewTheme({ child, quota, onBack, onCreated }) {
   const [source, setSource] = useState('theme');
   const [subject, setSubject] = useState('francais');
   const [theme, setTheme] = useState('');
@@ -681,6 +720,8 @@ function NewTheme({ child, onBack, onCreated }) {
   return (
     <main className="screen parent">
       <TopBar title={`Nouvelle évaluation pour ${child.firstName}`} onBack={onBack} />
+      <QuotaNote quota={quota} />
+      {quota && (fromPhotos || withExercises) && <p className="hint">Avec les leçons et les exercices, cette évaluation compte pour une semaine et un examen.</p>}
       <form
         className="card"
         onSubmit={(e) => {
@@ -709,7 +750,7 @@ function NewTheme({ child, onBack, onCreated }) {
 
         <label htmlFor="theme-subject">Matière</label>
         <select id="theme-subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
-          {Object.entries(THEME_SUBJECTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          {Object.entries(THEME_SUBJECTS).map(([id, label]) => <option key={id} value={id}>{id === 'monde' ? mondeLabel(child.level) : label}</option>)}
         </select>
 
         <label htmlFor="theme-text">{fromPhotos ? 'Thème (facultatif)' : 'Thème de l’évaluation'}</label>
@@ -719,7 +760,7 @@ function NewTheme({ child, onBack, onCreated }) {
           onChange={(e) => setTheme(e.target.value)}
           maxLength={300}
           required={!fromPhotos}
-          placeholder={fromPhotos ? 'Ex. « évaluation de la dictée 5 »' : THEME_EXAMPLES[subject]}
+          placeholder={fromPhotos ? 'Ex. « évaluation de la dictée 5 »' : themeExamples(child.level)[subject]}
         />
 
         {fromPhotos && (
@@ -855,7 +896,7 @@ function WeekReview({ child, record, onBack, onSaved, onDeleted }) {
             <div className="review-head">
               <button type="button" className="week-row" onClick={() => setOpenChapter(openChapter === ch.id ? null : ch.id)}>
                 <strong>{ch.emoji} {ch.title}</strong>
-                <small>{SUBJECTS[ch.subject]} · {ch.pages.length} page{ch.pages.length > 1 ? 's' : ''} · {openChapter === ch.id ? 'masquer' : 'voir'}</small>
+                <small>{subjectName(ch.subject, child.level)} · {ch.pages.length} page{ch.pages.length > 1 ? 's' : ''} · {openChapter === ch.id ? 'masquer' : 'voir'}</small>
               </button>
               <button type="button" className="icon-btn small" aria-label="Retirer cette leçon" onClick={() => edit((d) => { d.chapters = d.chapters.filter((c) => c.id !== ch.id); })}>🗑️</button>
             </div>
@@ -880,7 +921,7 @@ function WeekReview({ child, record, onBack, onSaved, onDeleted }) {
             <div className="review-head">
               <div>
                 <strong>{sk.label}</strong>
-                <small className="muted"> · {SUBJECTS[sk.subject]}</small>
+                <small className="muted"> · {subjectName(sk.subject, child.level)}</small>
               </div>
               <button type="button" className="icon-btn small" aria-label="Retirer cette compétence" onClick={() => edit((d) => { d.skills.splice(si, 1); })}>🗑️</button>
             </div>
@@ -936,16 +977,16 @@ function WeekReview({ child, record, onBack, onSaved, onDeleted }) {
   );
 }
 
-// Le programme de CE1 : le parent lit les cours et suit les examens de chaque enfant.
+// Le programme de la classe : le parent lit les cours et suit les examens de chaque enfant.
 function Programme({ kids }) {
-  const [childId, setChildId] = useState(kids[0]?.id);
-  const [subjects, setSubjects] = useState(null);
+  const [childId, setChildId] = useState((kids.find((c) => !PARCOURS[c.level]) ?? kids[0])?.id);
+  const [data, setData] = useState(null);
   useEffect(() => {
-    api('home', { childId }).then((d) => setSubjects(d.subjects)).catch(() => setSubjects([]));
+    api('home', { childId }).then(setData).catch(() => setData({ subjects: [] }));
   }, [childId]);
   return (
     <section className="c-section">
-      <h2 className="c-section-title">📚 Le programme de CE1</h2>
+      <h2 className="c-section-title">📚 Le programme{data?.className ? ` de ${data.className}` : ''}</h2>
       <p className="muted small">Ouvre une matière pour lire les cours et voir les examens{kids.length ? '' : ' (ajoute un enfant pour suivre ses résultats)'}.</p>
       {kids.length > 1 && (
         <div className="c-chips">
@@ -955,7 +996,7 @@ function Programme({ kids }) {
         </div>
       )}
       <div className="c-subject-grid">
-        {(subjects ?? []).map((s, i) => <SubjectCard key={s.id} subject={s} index={i} childId={childId} />)}
+        {(data?.subjects ?? []).map((s, i) => <SubjectCard key={s.id} subject={s} index={i} childId={childId} />)}
       </div>
     </section>
   );

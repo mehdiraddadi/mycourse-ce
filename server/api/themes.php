@@ -45,11 +45,31 @@ function theme_exam_schema(): array
     return $schema;
 }
 
-function theme_exam_system_prompt(): string
+function theme_subject_title(string $subject, string $class): string
 {
+    return $subject === 'monde' ? CLASSES[$class]['monde'] : THEME_SUBJECTS[$subject] ?? 'Autre';
+}
+
+// La classe de l'enfant à qui appartient le thème.
+function theme_class(array $row): string
+{
+    static $cache = [];
+    $id = (int) $row['child_id'];
+    if (!isset($cache[$id])) {
+        $q = db()->prepare("SELECT level FROM pe_children WHERE id = ?");
+        $q->execute([$id]);
+        $cache[$id] = course_class($q->fetchColumn() ?: null);
+    }
+    return $cache[$id];
+}
+
+function theme_exam_system_prompt(string $class = 'ce1'): string
+{
+    ['name' => $name, 'age' => $age] = CLASSES[$class];
+    $rules = class_exam_rules($class);
     $help = ILLUSTRATIONS_HELP;
     return <<<PROMPT
-Tu prépares une évaluation pour un élève de CE1 (7 ans) dans l'appli « Piou ».
+Tu prépares une évaluation pour un élève de $name ($age) dans l'appli « Piou ».
 Le parent a choisi ce qu'elle doit vérifier : un thème décrit en quelques mots, les photos des fiches de la classe,
 ou les leçons et exercices déjà préparés à partir de ces fiches.
 L'enfant répond sur une tablette : il touche une réponse, tape un mot ou un nombre court, ou écrit une dictée.
@@ -70,9 +90,9 @@ Règles :
   Prends les mots et les phrases sur les fiches quand il y en a.
 - Les champs qui ne servent pas au type de la question restent vides ([] , "" ou 0) ; « illustration » = « aucune » si inutile.
 - « explication » : une phrase simple qui explique la bonne réponse, comme un maître bienveillant.
-- Énoncés courts, sans ambiguïté, au niveau CE1. Pour la lecture, mets le petit texte dans l'énoncé de chaque question qui en a besoin.
+- Énoncés courts, sans ambiguïté, au niveau $name. Pour la lecture, mets le petit texte dans l'énoncé de chaque question qui en a besoin.
 - Difficulté : « facile » = questions directes ; « moyen » = un peu de réflexion ; « difficile » = pièges classiques, deux étapes.
-- Vérifie chaque bonne réponse avant de répondre.
+- Vérifie chaque bonne réponse avant de répondre.$rules
 
 $help
 PROMPT;
@@ -111,9 +131,9 @@ function week_content_text(array $content): string
  * Prépare les questions d'une évaluation de thème.
  * Source : les leçons déjà préparées ($content), sinon les photos, sinon le thème seul.
  */
-function generate_theme_exam(array $request, ?array $content, array $photos, string $difficulty, array $previous): array
+function generate_theme_exam(array $request, ?array $content, array $photos, string $difficulty, array $previous, string $class = 'ce1'): array
 {
-    $subject = THEME_SUBJECTS[$request['subject']] ?? 'Autre';
+    $subject = theme_subject_title($request['subject'], $class);
     $text = "Matière : $subject\n";
     if ($request['theme'] !== '') $text .= "Thème choisi par le parent : {$request['theme']}\n";
     if ($request['notes'] !== '') $text .= "Précisions du parent : {$request['notes']}\n";
@@ -129,12 +149,12 @@ function generate_theme_exam(array $request, ?array $content, array $photos, str
         }
         $text .= "\nL'évaluation porte sur les fiches ci-dessus.";
     } else {
-        $text .= "\nPas de fiche : l'évaluation suit le programme officiel de CE1 pour ce thème.";
+        $text .= "\nPas de fiche : l'évaluation suit le programme officiel de " . CLASSES[$class]['name'] . " pour ce thème.";
     }
     if ($previous) $text .= "\n\nQuestions déjà posées (ne les répète pas) :\n- " . implode("\n- ", array_slice($previous, 0, 40));
     $blocks[] = ['type' => 'text', 'text' => $text . "\n\nPrépare l'évaluation."];
 
-    $data = claude_json(theme_exam_system_prompt(), $blocks, theme_exam_schema(), 'medium', [
+    $data = claude_json(theme_exam_system_prompt($class), $blocks, theme_exam_schema(), 'medium', [
         'bad_request' => $photos ? 'Les photos n’ont pas pu être lues. Essaie avec moins de photos, bien nettes.' : 'Le service d’IA a refusé la demande. Réessaie.',
         'refusal' => 'L’IA n’a pas pu préparer cette évaluation. Essaie de formuler le thème autrement.',
     ]);
@@ -179,7 +199,7 @@ function public_theme(PDO $db, array $row, bool $forParent, bool $withContent = 
         'title' => $row['title'],
         'emoji' => $row['emoji'],
         'subject' => $row['subject'],
-        'subjectTitle' => THEME_SUBJECTS[$row['subject']] ?? 'Autre',
+        'subjectTitle' => theme_subject_title($row['subject'], theme_class($row)),
         'source' => $row['source'],
         'count' => (int) $request['count'],
         'evaluationDate' => $row['evaluation_date'],
@@ -244,7 +264,7 @@ function create_theme_exam(PDO $db, array $theme, string $status): int
         foreach (json_decode($row['questions'], true) ?: [] as $old) $previous[] = $old['enonce'] ?? $old['texte'] ?? '';
     }
     set_time_limit(900);
-    $exam = generate_theme_exam($request, $content, [], $difficulty, array_values(array_filter($previous)));
+    $exam = generate_theme_exam($request, $content, [], $difficulty, array_values(array_filter($previous)), theme_class($theme));
     $db->prepare("INSERT INTO pe_exams (child_id, module_id, difficulty, status, questions) VALUES (?, ?, ?, ?, ?)")
         ->execute([$theme['child_id'], theme_module_id((int) $theme['id']), $difficulty, $status, json_encode($exam['questions'], JSON_UNESCAPED_UNICODE)]);
     return (int) $db->lastInsertId();
@@ -284,15 +304,20 @@ function handle_themes(PDO $db, ?array $session, string $action, array $body): v
             $withExercises = $source === 'photos' || !empty($body['withExercises']);
             $request = ['subject' => $subject, 'theme' => $theme, 'notes' => $notes, 'count' => $count, 'difficulty' => $difficulty];
 
+            $class = course_class($child['level'] ?? null);
+            $subjectTitle = theme_subject_title($subject, $class);
+
+            // Les leçons et exercices coûtent autant qu'une semaine de révision : ils comptent comme une semaine.
+            ai_reserve($db, [$parentId], $withExercises ? ['week', 'exam'] : ['exam']);
             set_time_limit(900);
             $content = null;
             if ($withExercises) {
-                $about = THEME_SUBJECTS[$subject] . ($theme !== '' ? " : $theme" : '');
-                $content = generate_week($photos, date_label($date), $source === 'photos' ? trim($about . "\n" . $notes) : $notes, $about);
+                $about = $subjectTitle . ($theme !== '' ? " : $theme" : '');
+                $content = generate_week($photos, date_label($date), $source === 'photos' ? trim($about . "\n" . $notes) : $notes, $about, $class);
             }
             $level = $difficulty === 'auto' ? 'facile' : $difficulty;
-            $exam = generate_theme_exam($request, $content, $content ? [] : $photos, $level, []);
-            $title = $exam['title'] ?: ($theme !== '' ? mb_substr($theme, 0, 120) : 'Évaluation de ' . THEME_SUBJECTS[$subject]);
+            $exam = generate_theme_exam($request, $content, $content ? [] : $photos, $level, [], $class);
+            $title = $exam['title'] ?: ($theme !== '' ? mb_substr($theme, 0, 120) : 'Évaluation de ' . $subjectTitle);
             $emoji = $exam['emoji'] ?: THEME_EMOJIS[$subject];
 
             $db->beginTransaction();
@@ -304,6 +329,7 @@ function handle_themes(PDO $db, ?array $session, string $action, array $body): v
                 ->execute([$child['id'], theme_module_id($themeId), $level, json_encode($exam['questions'], JSON_UNESCAPED_UNICODE)]);
             $examId = (int) $db->lastInsertId();
             $db->commit();
+            ai_keep();
             respond(['themeId' => $themeId, 'examId' => $examId]);
         }
 
@@ -330,7 +356,10 @@ function handle_themes(PDO $db, ?array $session, string $action, array $body): v
                 if ($e['status'] === 'ready') respond(['id' => (int) $e['id']]);
             }
             if (!array_filter($exams, fn ($e) => $e['status'] === 'done')) fail(404, 'Évaluation introuvable.');
-            respond(['id' => create_theme_exam($db, $row, 'ready')]);
+            ai_reserve_child($db, $childId, ['exam']);
+            $id = create_theme_exam($db, $row, 'ready');
+            ai_keep();
+            respond(['id' => $id]);
         }
 
         case 'exam_publish': {
@@ -354,7 +383,9 @@ function handle_themes(PDO $db, ?array $session, string $action, array $body): v
             $row = parent_exam($db, $parentId, $body['examId'] ?? 0);
             $themeId = theme_id_of_module($row['module_id']);
             if ($row['status'] !== 'draft' || $themeId === null) fail(400, 'Seul un brouillon peut être préparé à nouveau.');
+            ai_reserve($db, [$parentId], ['exam']);
             $id = create_theme_exam($db, theme_row($themeId), 'draft');
+            ai_keep();
             $db->prepare("DELETE FROM pe_exams WHERE id = ?")->execute([$row['id']]);
             respond(['id' => $id]);
         }

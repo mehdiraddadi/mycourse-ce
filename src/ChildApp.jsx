@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { week as exampleWeek } from './data/semaine.js';
 import { api } from './lib/api.js';
+import { isUpper } from './lib/classes.js';
 import { buildSession, freePracticeStep } from './lib/session.js';
 import { setSlowVoice, stopSpeaking } from './lib/speech.js';
 import { markLessonSeen, recordSession, weekProgress, withWeekProgress } from './lib/storage.js';
@@ -91,7 +92,7 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
   const current = weekProgress(progress, week.id);
   const chapterIds = week.chapters.map((c) => c.id);
 
-  // Programme de CE1 : matières, modules, cours et examens.
+  // Programme (CE1, CM1, CM2) : matières, modules, cours et examens.
   if (isCatalogueRoute(route.path)) return <Catalogue route={route} role="child" />;
   if (themeId && !activeRecord) {
     return (
@@ -108,7 +109,7 @@ export default function ChildApp({ child, week: initialWeek, weeks: initialWeeks
       <>
         <ChildHome
           child={child}
-          week={week}
+          week={week.example && isUpper(child.level) ? null : week}
           weekProgress={current}
           weeks={weekRecords}
           currentWeekId={weekRecord?.id}

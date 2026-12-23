@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { DEFAULT_SETTINGS, loadLocal, normalizeProgress, saveLocal } from './storage.js';
+import { loadLocal, normalizeProgress, saveLocal, settingsOf } from './storage.js';
 
 // Point de départ : la copie de la tablette si elle contient des résultats pas encore envoyés
 // (et que le serveur n'a pas changé entre-temps), sinon la version du serveur.
@@ -19,7 +19,7 @@ function initialState(child) {
 export function useProgressSync(child, { onExpired, onMe } = {}) {
   const [init] = useState(() => initialState(child));
   const [progress, setProgress] = useState(init.progress);
-  const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, ...child.settings });
+  const [settings, setSettings] = useState(() => settingsOf(child));
   const [offline, setOffline] = useState(false);
   const latest = useRef(init.progress);
   const sync = useRef({ version: init.version, dirty: init.dirty, rev: 0, inFlight: false });
@@ -73,7 +73,7 @@ export function useProgressSync(child, { onExpired, onMe } = {}) {
     try {
       const me = await api('me');
       if (me.role !== 'child') return;
-      setSettings({ ...DEFAULT_SETTINGS, ...me.child.settings });
+      setSettings(settingsOf(me.child));
       onMeRef.current?.(me);
       const serverVersion = me.child.progressUpdatedAt ?? 0;
       if (serverVersion !== sync.current.version && !sync.current.dirty) {
