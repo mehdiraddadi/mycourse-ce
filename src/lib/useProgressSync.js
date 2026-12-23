@@ -14,7 +14,7 @@ function initialState(child) {
 }
 
 // Progression de l'enfant, gardée sur la tablette et envoyée au serveur dès que possible.
-// Commun au parcours CE1 (ChildApp) et au parcours grande section (GsApp).
+// Commun au parcours CE1 (ChildApp) et aux parcours grande section et CP (GsApp).
 // onMe(me) reçoit la réponse de « me » à chaque retour sur l'appli (semaines, réglages…).
 export function useProgressSync(child, { onExpired, onMe } = {}) {
   const [init] = useState(() => initialState(child));

@@ -10,7 +10,9 @@ import { SUBJECTS, weekFromData } from '../lib/weekFromData.js';
 import { PasswordInput } from './Auth.jsx';
 import { Block } from './Lesson.jsx';
 import { TopBar } from './Lessons.jsx';
-import { GS_DOMAINS, gsResult } from '../gs/programme.js';
+import { GS } from '../gs/programme.js';
+import { CP } from '../cp/programme.js';
+import SoundsPicker from '../cp/SoundsPicker.jsx';
 
 const LEVELS = {
   ok: { label: 'Acquis', className: 'ok' },
@@ -22,17 +24,19 @@ const LEVELS = {
 // Classe de l'enfant : elle choisit son programme et ses écrans.
 const CLASSES = [
   { id: 'gs', label: 'Grande section', hint: '5 ans, ne lit pas encore : Piou lit tout, réponses en images' },
+  { id: 'cp', label: 'CP', hint: '6 ans, apprend à lire : jeux de lecture avec les sons vus en classe, nombres et calcul' },
   { id: 'ce1', label: 'CE1', hint: '7 ans : semaines de révision, programme et évaluations' },
 ];
 
-const gsStars = (progress) => Object.values(progress.gs ?? {}).reduce((sum, r) => sum + (r?.stars ?? 0), 0);
+// Les classes en jeux (sans semaines ni évaluations par IA).
+const PARCOURS = { gs: GS, cp: CP };
 
 const siteUrl = () => window.location.origin + window.location.pathname;
 
 function lastActivity(progress) {
   const dates = Object.values(progress.weeks)
     .flatMap((w) => Object.values(w.sessions ?? {}))
-    .concat(Object.values(progress.gs ?? {}))
+    .concat(Object.values(progress.gs ?? {}), Object.values(progress.cp ?? {}))
     .map((s) => s?.date)
     .filter(Boolean)
     .sort();
@@ -160,19 +164,19 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
 
       <div className="child-list">
         {me.children.map((c) => {
-          const gs = c.level === 'gs';
+          const parcours = PARCOURS[c.level];
           const record = currentWeekRecord(c.weeks);
           const week = runtimeWeek(record);
           const progress = weekProgress(normalizeProgress(c.progress), week.id);
-          const stars = gs ? gsStars(normalizeProgress(c.progress)) : week.steps.reduce((sum, s) => sum + (progress.sessions[s.id]?.stars ?? 0), 0);
+          const stars = parcours ? parcours.totalStars(normalizeProgress(c.progress)) : week.steps.reduce((sum, s) => sum + (progress.sessions[s.id]?.stars ?? 0), 0);
           return (
             <button key={c.id} type="button" className="child-card" onClick={() => toChild(c.id)}>
               <span className="avatar" aria-hidden="true">{c.firstName[0]?.toUpperCase()}</span>
               <span className="child-text">
                 <strong>{c.firstName}</strong>
                 <small>Identifiant : {c.username}</small>
-                {gs ? (
-                  <small>Grande section</small>
+                {parcours ? (
+                  <small>{parcours.name}</small>
                 ) : (
                   <small>{record ? `${record.title} · évaluation ${record.evaluationLabel}` : 'Pas encore de semaine créée'}</small>
                 )}
@@ -298,16 +302,19 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
       await api('child_level', { childId: child.id, level });
       await onRefresh();
     });
-  const gs = child.level === 'gs';
+  const parcours = PARCOURS[child.level];
 
   return (
     <main className="screen parent">
       <TopBar title={child.firstName} onBack={onBack} />
-      <p className="muted small">Identifiant : <b>{child.username}</b> · {gs ? 'Grande section' : 'CE1'} · {lastActivity(allProgress)}</p>
+      <p className="muted small">Identifiant : <b>{child.username}</b> · {parcours ? parcours.name : 'CE1'} · {lastActivity(allProgress)}</p>
 
-      {gs && <GsProgress progress={allProgress} />}
+      {child.level === 'cp' && (
+        <SoundsPicker saved={settings.cpSounds} firstName={child.firstName} busy={busy} onSave={(cpSounds) => changeSetting({ cpSounds })} />
+      )}
+      {parcours && <GamesProgress parcours={parcours} progress={allProgress} />}
 
-      {!gs && (<>
+      {!parcours && (<>
       <section className="card">
         <h3>Semaines de révision</h3>
         <p className="muted small">Chaque semaine, prends en photo les fiches de la classe : l’IA prépare les leçons, les entraînements et l’évaluation blanche.</p>
@@ -472,18 +479,18 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
   );
 }
 
-// Grande section : les étoiles de chaque jeu, par domaine.
-function GsProgress({ progress }) {
+// Grande section et CP : les étoiles de chaque jeu, par domaine.
+function GamesProgress({ parcours, progress }) {
   return (
     <section className="card">
-      <h3>Grande section</h3>
-      <p className="muted small">Chaque jeu est une séance de 6 questions lues par Piou. Les étoiles comptent les réponses trouvées du premier coup ; le jeu devient plus difficile quand l’enfant gagne 3 étoiles.</p>
-      {GS_DOMAINS.map((d) => (
+      <h3>{parcours.name}</h3>
+      <p className="muted small">Chaque jeu est une séance de {parcours.sessionLength} questions lues par Piou. Les étoiles comptent les réponses trouvées du premier coup ; le jeu devient plus difficile quand l’enfant gagne 3 étoiles.</p>
+      {parcours.domains.map((d) => (
         <div key={d.id}>
           <h4>{d.emoji} {d.title}</h4>
           <ul className="parent-list">
             {d.modules.map((m) => {
-              const r = gsResult(progress, m.id);
+              const r = parcours.result(progress, m.id);
               return (
                 <li key={m.id}>
                   <span>{m.emoji} {m.title}</span>

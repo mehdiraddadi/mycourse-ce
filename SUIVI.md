@@ -63,6 +63,19 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
   (un enfant garde l'accès si au moins un de ses parents l'a). Aucune donnée n'est effacée.
 - **Admin** : durée de l'essai réglable ; sur chaque parent, « Sans limite », « +7 jours », « Remettre l'essai », « Couper l'accès ».
 - **Plus tard** : le paiement n'aura qu'à repousser `access_until` à la fin de la période payée.
+
+### 23/12/2026 (suite) : mot de passe oublié
+- Un code à 6 chiffres est envoyé par e-mail au parent (PHPMailer, SMTP réglé par `SMTP_*` et `MAIL_FROM` dans `.env`).
+  Code valable 15 minutes, 5 essais, 3 e-mails par heure et par compte (table `pe_password_resets`).
+
+### 23/12/2026 (suite) : classe de CP, étape 1
+- **Niveau `cp`** à côté de `gs` et `ce1`. Mêmes écrans que la GS (`src/gs/GsApp.jsx`), avec la consigne aussi écrite
+  et des séances de 8 questions. Ce qui est commun aux deux parcours est dans `src/lib/parcours.js`.
+- **Programme** (`src/cp/programme.js`) : lecture (7 jeux), nombres (5), calcul (4). Base fixe, sans IA.
+- **Sons appris** : le parent les coche (réglage `cpSounds`) ; les jeux de lecture ne prennent que des mots lisibles
+  avec ces sons. Un jeu qui n'a pas assez de matière affiche 🔒. Mots découpés en sons dans `src/cp/lexique.js`.
+- **Reste** : étape 2 (écriture, dictée, problèmes, se repérer), étape 3 (semaine préparée par l'IA avec des consignes CP).
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

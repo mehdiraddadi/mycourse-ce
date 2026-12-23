@@ -1,4 +1,4 @@
-// Les jeux de la grande section : tout se fait en touchant de grosses images, sans rien lire.
+// Les jeux de la grande section et du CP : tout se fait en touchant de grosses cartes.
 // Chaque jeu appelle onResult(ok, revealed) une seule fois : ok = réussi du premier coup,
 // revealed = raté deux fois (la bonne réponse est montrée).
 // Une erreur : « Essaie encore ». Deux erreurs : Piou montre la bonne réponse.
@@ -9,9 +9,10 @@ import { pick } from '../lib/random.js';
 
 const BRAVO = ['Bravo !', 'Super !', 'Oui, c’est ça !', 'Génial !', 'Bien joué !'];
 
-export function cheer() {
+// « said » (facultatif) : ce que Piou dit après le bravo, par exemple le mot que l'enfant vient de lire.
+export function cheer(said) {
   sfx.good();
-  speak(pick(BRAVO));
+  speak(said ? `Oui ! ${said}` : pick(BRAVO));
 }
 
 function tryAgain() {
@@ -30,6 +31,23 @@ export function Group({ emoji, n, size = 'md' }) {
   );
 }
 
+// Un mot écrit ; les lettres qu'on n'entend pas sont en gris (le t de « chat »).
+function Word({ parts }) {
+  return parts.map((p, i) => <span key={i} className={p.silent ? 'gs-silent' : p.gap ? 'gs-gap' : undefined}>{p.gap ? '\u00a0' : p.text}</span>);
+}
+
+// Des barres de dix et des cubes seuls.
+function Base10({ tens, units }) {
+  return (
+    <div className="gs-base10" aria-label={`${tens} dizaines et ${units} unités`}>
+      {Array.from({ length: tens }, (_, i) => (
+        <span key={i} className="gs-ten">{Array.from({ length: 10 }, (_, j) => <i key={j} />)}</span>
+      ))}
+      <span className="gs-units">{Array.from({ length: units }, (_, i) => <i key={i} />)}</span>
+    </div>
+  );
+}
+
 // Ce que l'enfant regarde au-dessus des réponses (image, nombre, groupe…).
 function Show({ show }) {
   if (!show) return null;
@@ -41,7 +59,9 @@ function Show({ show }) {
           {show.ear && <span className="gs-ear" aria-hidden="true">👂</span>}
         </button>
       )}
-      {show.text && <span className="gs-show-text">{show.text}</span>}
+      {show.text && <span className={`gs-show-text ${show.long ? 'long' : ''}`}>{show.text}</span>}
+      {show.base10 && <Base10 {...show.base10} />}
+      {show.parts && <span className="gs-show-text word"><Word parts={show.parts} /></span>}
       {show.group && (
         <div className="gs-show-group">
           <Group emoji={show.group.emoji} n={show.group.n} size="lg" />
@@ -58,8 +78,9 @@ function Show({ show }) {
 
 function CardFace({ option }) {
   if (option.group) return <Group emoji={option.group.emoji} n={option.group.n} />;
-  if (option.emoji) return <span className="gs-card-emoji">{option.emoji}</span>;
-  return <span className={`gs-card-text ${option.small ? 'small' : ''}`}>{option.text}</span>;
+  if (option.parts) return <span className="gs-card-text word"><Word parts={option.parts} /></span>;
+  if (option.emoji) return <span className={`gs-card-emoji ${option.pair ? 'pair' : ''}`}>{option.emoji}</span>;
+  return <span className={`gs-card-text ${option.small ? 'small' : ''} ${option.word ? 'word' : !option.small && String(option.text).length > 2 ? 'mid' : ''}`}>{option.text}</span>;
 }
 
 // Touche la bonne image (lettres, nombres, images, groupes d'objets).
@@ -70,7 +91,7 @@ export function PickGame({ q, onResult }) {
   function choose(i) {
     if (state !== 'ask' || wrong.includes(i)) return;
     if (i === q.answer) {
-      cheer();
+      cheer(q.good);
       setState('good');
       onResult(wrong.length === 0, false);
     } else if (wrong.length >= 1) {
@@ -88,7 +109,7 @@ export function PickGame({ q, onResult }) {
   return (
     <>
       <Show show={q.show} />
-      <div className={`gs-cards n${q.options.length} ${q.options.some((o) => o.group) ? 'groups' : ''}`}>
+      <div className={`gs-cards n${q.options.length} ${q.options.some((o) => o.group) ? 'groups' : ''} ${q.options.some((o) => o.word && !o.emoji) ? 'words' : ''}`}>
         {q.options.map((o, i) => {
           const cls = state !== 'ask' && i === q.answer ? 'right' : wrong.includes(i) ? 'wrong' : '';
           return (

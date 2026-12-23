@@ -172,7 +172,7 @@ try {
         }
 
         case 'child_level': {
-            // Grande section ou CE1 : change le programme et les écrans de l'enfant (sa progression est gardée).
+            // Grande section, CP ou CE1 : change le programme et les écrans de l'enfant (sa progression est gardée).
             $parentId = require_role($session, 'parent');
             $child = child_of_parent($db, $parentId, $body['childId'] ?? 0);
             $db->prepare("UPDATE pe_children SET level = ? WHERE id = ?")
@@ -189,8 +189,17 @@ try {
             foreach (['autoRead', 'slowVoice'] as $key) {
                 if (array_key_exists($key, $settings)) $clean[$key] = (bool) $settings[$key];
             }
+            // CP : les sons appris en classe (voir src/cp/sons.js). Absents de la demande : on garde ceux d'avant.
+            $sounds = $settings['cpSounds'] ?? json_decode($child['settings'] ?? 'null', true)['cpSounds'] ?? null;
+            if ($sounds !== null) {
+                if (!is_array($sounds) || count($sounds) > 80) fail(400, 'Réglages invalides.');
+                foreach ($sounds as $id) {
+                    if (!is_string($id) || !preg_match('/^[a-zéè-]{1,12}$/u', $id)) fail(400, 'Réglages invalides.');
+                }
+                $clean['cpSounds'] = array_values(array_unique($sounds));
+            }
             $db->prepare("UPDATE pe_children SET settings = ? WHERE id = ?")
-                ->execute([json_encode($clean), $child['id']]);
+                ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $child['id']]);
             respond(['ok' => true]);
         }
 

@@ -1,13 +1,14 @@
-// L'appli de l'enfant en grande section : pas de texte à lire, Piou dit tout à voix haute,
-// on répond en touchant de grosses images. Séances courtes (6 questions), des étoiles à gagner.
-import { useEffect, useRef, useState } from 'react';
+// L'appli de l'enfant pour les parcours en jeux (grande section et CP) : Piou dit tout à voix haute,
+// on répond en touchant de grosses cartes. Séances courtes, des étoiles à gagner.
+// « parcours » (voir lib/parcours.js) donne le programme ; au CP, la consigne est aussi écrite.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Piou from '../components/Piou.jsx';
 import { LogoutModal } from '../screens/Home.jsx';
 import { sfx } from '../lib/sfx.js';
+import { starsFor } from '../lib/storage.js';
 import { setSlowVoice, speak, stopSpeaking } from '../lib/speech.js';
 import { useProgressSync } from '../lib/useProgressSync.js';
 import { GAMES } from './games.jsx';
-import { GS_DOMAINS, buildGsSession, dailyModule, doneToday, gsResult, recordGsSession } from './programme.js';
 
 function Stars({ n, max = 3, big = false }) {
   return (
@@ -19,12 +20,15 @@ function Stars({ n, max = 3, big = false }) {
   );
 }
 
-const domainStars = (progress, domain) => domain.modules.reduce((sum, m) => sum + (gsResult(progress, m.id)?.stars ?? 0), 0);
+const domainStars = (parcours, progress, domain) => domain.modules.reduce((sum, m) => sum + (parcours.result(progress, m.id)?.stars ?? 0), 0);
 
-export default function GsApp({ child, onLogout, onExpired }) {
+export default function GsApp({ parcours, child, onLogout, onExpired }) {
   const { progress, latest, settings, offline, update, flush } = useProgressSync(child, { onExpired });
   const [screen, setScreen] = useState({ name: 'home' });
   const [askLogout, setAskLogout] = useState(false);
+
+  // Ce que les jeux doivent savoir de l'enfant : son prénom et, au CP, les sons appris en classe.
+  const ctx = useMemo(() => ({ firstName: child.firstName, sounds: settings.cpSounds }), [child.firstName, settings.cpSounds]);
 
   useEffect(() => setSlowVoice(settings.slowVoice), [settings.slowVoice]);
 
@@ -35,7 +39,7 @@ export default function GsApp({ child, onLogout, onExpired }) {
   }
 
   function start(module) {
-    const items = buildGsSession(module, gsResult(latest.current, module.id), { firstName: child.firstName });
+    const items = parcours.build(module, parcours.result(latest.current, module.id), ctx);
     go({ name: 'session', module, items, run: Date.now(), back: screen.name === 'domain' ? screen : { name: 'home' } });
   }
 
@@ -45,7 +49,7 @@ export default function GsApp({ child, onLogout, onExpired }) {
 
   switch (screen.name) {
     case 'domain':
-      return <DomainScreen domain={screen.domain} progress={progress} onBack={() => go({ name: 'home' })} onStart={start} />;
+      return <DomainScreen parcours={parcours} ctx={ctx} domain={screen.domain} progress={progress} onBack={() => go({ name: 'home' })} onStart={start} />;
 
     case 'session':
       return (
@@ -53,10 +57,11 @@ export default function GsApp({ child, onLogout, onExpired }) {
           key={screen.run}
           module={screen.module}
           items={screen.items}
+          written={parcours.written}
           autoRead={settings.autoRead}
           onQuit={() => go(screen.back)}
           onFinish={(answers) => {
-            update((p) => recordGsSession(p, screen.module.id, answers));
+            update((p) => parcours.record(p, screen.module.id, answers));
             go({ name: 'results', module: screen.module, answers, back: screen.back });
           }}
         />
@@ -77,11 +82,13 @@ export default function GsApp({ child, onLogout, onExpired }) {
       return (
         <>
           <HomeScreen
+            parcours={parcours}
+            daily={parcours.daily(progress, ctx)}
             child={child}
             progress={progress}
             offline={offline}
             autoRead={settings.autoRead}
-            onDaily={() => start(dailyModule(latest.current))}
+            onDaily={() => start(parcours.daily(latest.current, ctx))}
             onDomain={(domain) => go({ name: 'domain', domain })}
             onLogout={() => setAskLogout(true)}
           />
@@ -92,12 +99,11 @@ export default function GsApp({ child, onLogout, onExpired }) {
 }
 
 // ---------------------------------------------------------------------------
-// Accueil : « Mon travail du jour » et les deux domaines
+// Accueil : « Mon travail du jour » et les domaines
 // ---------------------------------------------------------------------------
 
-function HomeScreen({ child, progress, offline, autoRead, onDaily, onDomain, onLogout }) {
-  const daily = dailyModule(progress);
-  const done = doneToday(progress);
+function HomeScreen({ parcours, daily, child, progress, offline, autoRead, onDaily, onDomain, onLogout }) {
+  const done = parcours.doneToday(progress);
   const greeting = done
     ? `Bravo ${child.firstName}, tu as déjà travaillé aujourd’hui ! Tu peux encore jouer si tu veux.`
     : `Bonjour ${child.firstName} ! Touche le gros bouton pour ton travail du jour.`;
@@ -131,7 +137,7 @@ function HomeScreen({ child, progress, offline, autoRead, onDaily, onDomain, onL
       </button>
 
       <div className="gs-domains">
-        {GS_DOMAINS.map((d, i) => (
+        {parcours.domains.map((d, i) => (
           <button
             key={d.id}
             type="button"
@@ -144,7 +150,7 @@ function HomeScreen({ child, progress, offline, autoRead, onDaily, onDomain, onL
           >
             <span className="gs-domain-emoji" aria-hidden="true">{d.emoji}</span>
             <strong>{d.title}</strong>
-            <span className="gs-domain-stars">★ {domainStars(progress, d)}</span>
+            <span className="gs-domain-stars">★ {domainStars(parcours, progress, d)}</span>
           </button>
         ))}
       </div>
@@ -152,7 +158,7 @@ function HomeScreen({ child, progress, offline, autoRead, onDaily, onDomain, onL
   );
 }
 
-function DomainScreen({ domain, progress, onBack, onStart }) {
+function DomainScreen({ parcours, ctx, domain, progress, onBack, onStart }) {
   return (
     <main className="screen gs">
       <header className="gs-top">
@@ -162,16 +168,17 @@ function DomainScreen({ domain, progress, onBack, onStart }) {
       </header>
       <div className="gs-modules">
         {domain.modules.map((m, i) => {
-          const r = gsResult(progress, m.id);
+          const r = parcours.result(progress, m.id);
+          const ready = parcours.isReady(m, ctx);
           return (
             <button
               key={m.id}
               type="button"
-              className="gs-module" data-color={domain.color}
+              className={`gs-module ${ready ? '' : 'locked'}`} data-color={domain.color}
               style={{ '--i': i }}
-              onClick={() => onStart(m)}
+              onClick={() => (ready ? onStart(m) : speak('Ce jeu s’ouvrira quand tu auras appris plus de sons.'))}
             >
-              <span className="gs-module-emoji" aria-hidden="true">{m.emoji}</span>
+              <span className="gs-module-emoji" aria-hidden="true">{ready ? m.emoji : '🔒'}</span>
               <Stars n={r?.stars ?? 0} />
               <small>{m.title}</small>
             </button>
@@ -183,10 +190,10 @@ function DomainScreen({ domain, progress, onBack, onStart }) {
 }
 
 // ---------------------------------------------------------------------------
-// Une séance : 6 questions, la consigne est lue à chaque question
+// Une séance : la consigne est lue à chaque question
 // ---------------------------------------------------------------------------
 
-function SessionScreen({ module, items, autoRead, onQuit, onFinish }) {
+function SessionScreen({ module, items, written, autoRead, onQuit, onFinish }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [state, setState] = useState('ask'); // ask | good | reveal
@@ -233,6 +240,7 @@ function SessionScreen({ module, items, autoRead, onQuit, onFinish }) {
       <div className="gs-ask">
         <Piou size={70} mood={state === 'good' ? 'cheer' : state === 'reveal' ? 'oops' : 'happy'} onClick={() => speak(q.say)} />
         <button type="button" className="gs-replay" onClick={() => speak(q.say)} aria-label="Réécouter la consigne">🔊</button>
+        {written && <p className="gs-written">{q.text ?? q.say}</p>}
       </div>
 
       <div className="gs-play-area" key={q.key}>
@@ -254,8 +262,7 @@ function SessionScreen({ module, items, autoRead, onQuit, onFinish }) {
 
 function ResultsScreen({ child, module, answers, onRetry, onHome }) {
   const ok = answers.filter((a) => a.ok).length;
-  const rate = answers.length ? ok / answers.length : 0;
-  const stars = rate >= 0.9 ? 3 : rate >= 0.6 ? 2 : 1;
+  const stars = starsFor(ok, answers.length);
 
   useEffect(() => {
     sfx.win();

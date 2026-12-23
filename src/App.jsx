@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import ChildApp from './ChildApp.jsx';
 import GsApp from './gs/GsApp.jsx';
+import { GS } from './gs/programme.js';
+import { CP } from './cp/programme.js';
 import Catalogue, { isCatalogueRoute } from './catalogue/Catalogue.jsx';
 import { useRoute } from './lib/route.js';
 import Piou from './components/Piou.jsx';
@@ -11,6 +13,8 @@ import AdminApp from './screens/Admin.jsx';
 
 // Le compte enfant est gardé sur la tablette pour pouvoir réviser même sans internet.
 const ME_KEY = 'premier-envol-me';
+
+const PARCOURS = { gs: GS, cp: CP };
 
 function cacheMe(me) {
   try {
@@ -116,8 +120,8 @@ export default function App() {
     case 'paused':
       return <AccessEnded message={auth.message} onRetry={() => { setAuth({ status: 'loading' }); refresh(); }} onLogout={logout} />;
     case 'child':
-      // Grande section : une appli à part, sans lecture (consignes dites par Piou, réponses en images).
-      if (auth.me.child.level === 'gs') return <GsApp key={auth.me.child.id} child={auth.me.child} onLogout={logout} onExpired={expired} />;
+      // Grande section et CP : une appli à part, en jeux (consignes dites par Piou, on répond en touchant).
+      if (PARCOURS[auth.me.child.level]) return <GsApp key={auth.me.child.id} parcours={PARCOURS[auth.me.child.level]} child={auth.me.child} onLogout={logout} onExpired={expired} />;
       return <ChildApp key={auth.me.child.id} child={auth.me.child} week={auth.me.week ?? null} weeks={auth.me.weeks ?? []} onLogout={logout} onExpired={expired} />;
     case 'parent':
       if (auth.me.access?.expired) {

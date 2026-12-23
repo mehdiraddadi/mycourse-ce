@@ -8,19 +8,18 @@
 //   pick   : show (ce qu'on regarde) + options (2 à 4 grosses cartes) + answer (indice de la bonne carte).
 //   order  : tiles (nombres à toucher dans l'ordre) ; la bonne suite est l'ordre croissant.
 //   clap   : show (l'image) + answer (nombre de syllabes : l'enfant tape dans les mains).
+import { createParcours } from '../lib/parcours.js';
 import { pick, randInt, sample, shuffle } from '../lib/random.js';
 import { ALPHABET, LETTRES_PROCHES, MOTS, MOTS_LETTRE, NOMS_LETTRES, OBJETS, PRENOMS } from './lexique.js';
 
-export const SESSION_LENGTH = 6;
-
 // Une carte avec la bonne réponse et des distracteurs, mélangées.
-function cards(right, wrongs, toCard) {
+export function cards(right, wrongs, toCard) {
   const all = shuffle([right, ...wrongs]);
   return { options: all.map(toCard), answer: all.indexOf(right) };
 }
 
 // Des nombres proches de n, différents, entre min et max.
-function nearNumbers(n, count, min, max, spread = 3) {
+export function nearNumbers(n, count, min, max, spread = 3) {
   const pool = [];
   for (let x = Math.max(min, n - spread); x <= Math.min(max, n + spread); x++) if (x !== n) pool.push(x);
   if (pool.length < count) for (let x = min; x <= max; x++) if (x !== n && !pool.includes(x)) pool.push(x);
@@ -252,7 +251,7 @@ function qNombre20(stage) {
 
 const mod = (id, title, emoji, make) => ({ id, title, emoji, make });
 
-export const GS_DOMAINS = [
+const GS_DOMAINS = [
   {
     id: 'langage',
     title: 'Les lettres et les sons',
@@ -284,69 +283,4 @@ export const GS_DOMAINS = [
   },
 ];
 
-export const GS_MODULES = GS_DOMAINS.flatMap((d) => d.modules.map((m) => ({ ...m, domain: d.id, color: d.color })));
-export const findGsModule = (id) => GS_MODULES.find((m) => m.id === id) ?? null;
-
-// Résultats GS rangés dans la progression de l'enfant : progress.gs[moduleId].
-export const gsResult = (progress, moduleId) => progress?.gs?.[moduleId] ?? null;
-
-// Le niveau monte quand l'enfant réussit : 0 au début, 1 après une séance à 3 étoiles, 2 après trois.
-export function stageFor(result) {
-  const wins = result?.wins ?? 0;
-  return wins >= 3 ? 2 : wins >= 1 ? 1 : 0;
-}
-
-export function buildGsSession(module, result, ctx) {
-  const stage = stageFor(result);
-  const items = [];
-  const keys = new Set();
-  for (let tries = 0; items.length < SESSION_LENGTH && tries < 60; tries++) {
-    const q = module.make(stage, ctx);
-    if (keys.has(q.key)) continue;
-    keys.add(q.key);
-    items.push({ ...q, skill: module.id });
-  }
-  // Peu de questions possibles au début (ex. chiffres de 1 à 5) : on complète, sans répéter la précédente.
-  for (let tries = 0; items.length < SESSION_LENGTH && tries < 60; tries++) {
-    const q = module.make(stage, ctx);
-    if (q.key !== items[items.length - 1]?.key) items.push({ ...q, key: `${q.key}-${items.length}`, skill: module.id });
-  }
-  return items;
-}
-
-export function recordGsSession(progress, moduleId, answers) {
-  const ok = answers.filter((a) => a.ok).length;
-  const total = answers.length;
-  const rate = total ? ok / total : 0;
-  const stars = rate >= 0.9 ? 3 : rate >= 0.6 ? 2 : 1;
-  const prev = progress.gs?.[moduleId] ?? {};
-  return {
-    ...progress,
-    gs: {
-      ...(progress.gs ?? {}),
-      [moduleId]: {
-        stars: Math.max(stars, prev.stars ?? 0),
-        lastStars: stars,
-        lastScore: ok,
-        lastTotal: total,
-        attempts: (prev.attempts ?? 0) + 1,
-        wins: (prev.wins ?? 0) + (stars === 3 ? 1 : 0),
-        date: new Date().toISOString(),
-      },
-    },
-  };
-}
-
-// « Mon travail du jour » : on alterne lettres et nombres, en commençant par ce qui n'est pas encore réussi.
-export function dailyModule(progress) {
-  const results = GS_MODULES.map((m) => ({ m, r: gsResult(progress, m.id) }));
-  const last = results.filter((x) => x.r?.date).sort((a, b) => b.r.date.localeCompare(a.r.date))[0];
-  const otherDomain = last ? GS_DOMAINS.find((d) => d.id !== last.m.domain).id : 'langage';
-  const score = ({ m, r }) => (r?.stars ?? 0) * 10 + (r?.attempts ?? 0) + (m.domain === otherDomain ? 0 : 100) + (last && m.id === last.m.id ? 1000 : 0);
-  return results.sort((a, b) => score(a) - score(b) || GS_MODULES.indexOf(a.m) - GS_MODULES.indexOf(b.m))[0].m;
-}
-
-export function doneToday(progress) {
-  const today = new Date().toDateString();
-  return Object.values(progress?.gs ?? {}).some((r) => r?.date && new Date(r.date).toDateString() === today);
-}
+export const GS = createParcours({ key: 'gs', name: 'Grande section', domains: GS_DOMAINS, sessionLength: 6 });
