@@ -28,6 +28,7 @@ export function Welcome({ onChild, onParent }) {
 
 // Vidéo de présentation, en cadre comme sur YouTube : image + gros bouton lecture.
 // Rien n'est téléchargé avant le clic ; ensuite elle se lit dans le cadre (plein écran possible).
+// Si la vidéo change : augmenter ?v= (sinon les navigateurs gardent l’ancienne) et corriger la durée.
 function VideoFrame() {
   const [playing, setPlaying] = useState(false);
   const ref = useRef(null);
@@ -39,10 +40,10 @@ function VideoFrame() {
   return (
     <div className="video-card">
       {playing ? (
-        <video ref={ref} src="./piou-video.mp4" poster="./piou-video.jpg" controls playsInline preload="none" />
+        <video ref={ref} src="./piou-video.mp4?v=2" poster="./piou-video.jpg?v=2" controls playsInline preload="none" />
       ) : (
-        <button type="button" className="video-cover" onClick={() => setPlaying(true)} aria-label="Lire la vidéo de présentation de Piou (1 min 47)">
-          <img src="./piou-video.jpg" alt="" />
+        <button type="button" className="video-cover" onClick={() => setPlaying(true)} aria-label="Lire la vidéo de présentation de Piou (2 min 13)">
+          <img src="./piou-video.jpg?v=2" alt="" />
           <span className="video-title">Découvrir Piou en vidéo</span>
           <span className="video-play" aria-hidden="true">
             <svg viewBox="0 0 68 48" width="68" height="48">
@@ -50,7 +51,7 @@ function VideoFrame() {
               <path d="M27 14v20l18-10z" fill="#fff" />
             </svg>
           </span>
-          <span className="video-duration">1:47</span>
+          <span className="video-duration">2:13</span>
         </button>
       )}
     </div>
