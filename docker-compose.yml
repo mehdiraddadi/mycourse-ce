@@ -1,4 +1,4 @@
-# Premier Envol en local avec Docker : site + API (app) et base MariaDB (db), sans HTTPS.
+# Piou en local avec Docker : site + API (app) et base MariaDB (db), sans HTTPS.
 # Lancement : docker compose up -d --build   (ou : npm run docker)
 # Le serveur IONOS utilise docker-compose.prod.yml (voir README-DOCKER.md).
 # Adresse : http://localhost:8080  (tablette sur le même Wi-Fi : http://IP_DE_L_ORDINATEUR:8080)

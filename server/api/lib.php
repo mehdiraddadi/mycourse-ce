@@ -5,6 +5,7 @@ const SESSION_DAYS = 180;      // la tablette reste connectée 6 mois
 const MAX_FAILED_LOGINS = 20;  // par adresse IP et par quart d'heure
 const MAX_CHILDREN = 10;
 const MAX_PROGRESS_BYTES = 500000;
+const DEFAULT_TRIAL_DAYS = 7;  // durée de l'essai gratuit d'un nouveau compte parent (réglable dans l'admin)
 
 function config(): array
 {
@@ -33,6 +34,7 @@ function ensure_schema(PDO $db): void
     // (il reste au plus la colonne du niveau à ajouter, voir ensure_level_column).
     if ($db->query("SHOW TABLES LIKE 'pe_settings'")->fetch()) {
         ensure_level_column($db);
+        ensure_access_column($db);
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -131,6 +133,15 @@ function ensure_schema(PDO $db): void
         value TEXT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     ensure_level_column($db);
+    ensure_access_column($db);
+}
+
+// Fin d'accès de chaque parent : NULL = sans limite. Les comptes qui existaient avant
+// l'ajout de la colonne restent donc sans limite ; les nouveaux reçoivent l'essai gratuit.
+function ensure_access_column(PDO $db): void
+{
+    if ($db->query("SHOW COLUMNS FROM pe_parents LIKE 'access_until'")->fetch()) return;
+    $db->exec("ALTER TABLE pe_parents ADD COLUMN access_until DATETIME NULL DEFAULT NULL AFTER password_hash");
 }
 
 // Niveau de chaque enfant : « ce1 » (le parcours d'origine) ou « gs » (grande section, non-lecteur).
@@ -169,6 +180,63 @@ function signup_open(PDO $db): bool
 {
     $v = setting($db, 'signup_open');
     return $v === null ? (bool) (config()['signup_open'] ?? false) : $v === '1';
+}
+
+function trial_days(PDO $db): int
+{
+    $v = setting($db, 'trial_days');
+    return $v === null ? DEFAULT_TRIAL_DAYS : max(1, (int) $v);
+}
+
+// ---------- Accès (essai gratuit, plus tard abonnement) ----------
+
+// Crée un compte parent avec l'essai gratuit en cours.
+function insert_parent(PDO $db, string $email, string $password): int
+{
+    $db->prepare("INSERT INTO pe_parents (email, password_hash, access_until) VALUES (?, ?, NOW() + INTERVAL ? DAY)")
+        ->execute([$email, password_hash($password, PASSWORD_DEFAULT), trial_days($db)]);
+    return (int) $db->lastInsertId();
+}
+
+// Colonnes à lire dans pe_parents pour public_access(). La comparaison se fait dans la base
+// (son horloge et son fuseau), et l'appli reçoit un nombre de secondes, sans souci de fuseau.
+const ACCESS_COLUMNS = "access_until, (access_until IS NOT NULL AND access_until <= NOW()) AS access_expired, TIMESTAMPDIFF(SECOND, NOW(), access_until) AS access_seconds";
+
+// État d'accès d'un parent, tel que l'appli l'affiche.
+function public_access(array $row): array
+{
+    if ($row['access_until'] === null) return ['unlimited' => true, 'expired' => false, 'secondsLeft' => null];
+    return ['unlimited' => false, 'expired' => (bool) $row['access_expired'], 'secondsLeft' => max(0, (int) $row['access_seconds'])];
+}
+
+function parent_access(PDO $db, int $parentId): array
+{
+    $q = $db->prepare("SELECT " . ACCESS_COLUMNS . " FROM pe_parents WHERE id = ?");
+    $q->execute([$parentId]);
+    $row = $q->fetch();
+    return $row ? public_access($row) : public_access(['access_until' => null]);
+}
+
+// Un enfant garde l'accès tant qu'au moins un de ses parents l'a.
+function child_has_access(PDO $db, int $childId): bool
+{
+    $q = $db->prepare("SELECT 1 FROM pe_parent_children pc JOIN pe_parents p ON p.id = pc.parent_id
+        WHERE pc.child_id = ? AND (p.access_until IS NULL OR p.access_until > NOW()) LIMIT 1");
+    $q->execute([$childId]);
+    return (bool) $q->fetch();
+}
+
+const ACCESS_ENDED_PARENT = 'Votre période d’essai est terminée. Contactez-nous pour continuer à utiliser Piou : les comptes et la progression de vos enfants sont gardés.';
+const ACCESS_ENDED_CHILD = 'Ton accès à Piou est en pause. Demande à tes parents.';
+
+// Bloque toute action d'un compte dont l'accès est terminé (code 402).
+// Le parent garde « me » (pour voir l'écran de fin d'essai) et la déconnexion.
+function require_access(PDO $db, ?array $session, string $action): void
+{
+    if (!$session || $action === 'logout') return;
+    $id = (int) $session['user_id'];
+    if ($session['role'] === 'parent' && $action !== 'me' && parent_access($db, $id)['expired']) fail(402, ACCESS_ENDED_PARENT);
+    if ($session['role'] === 'child' && !child_has_access($db, $id)) fail(402, ACCESS_ENDED_CHILD);
 }
 
 function respond(array $data): void

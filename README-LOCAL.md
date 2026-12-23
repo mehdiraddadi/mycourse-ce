@@ -1,4 +1,4 @@
-# Lancer Premier Envol en local (à la maison)
+# Lancer Piou en local (à la maison)
 
 Le site tourne sur cet ordinateur. La tablette de l'enfant s'y connecte par le Wi-Fi de la maison.
 

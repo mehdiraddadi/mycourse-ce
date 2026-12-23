@@ -1,4 +1,4 @@
-# Premier Envol (CE1)
+# Piou (CE1)
 
 Réviser le CE1 avec Piou : leçons de la semaine, entraînements courts et évaluation blanche avant l'évaluation de classe.
 Le parent crée son compte, puis les comptes de ses enfants (identifiant créé automatiquement + mot de passe).

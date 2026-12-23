@@ -1,5 +1,5 @@
 <?php
-// Espace admin (#/admin) : comptes parents, liens parents ↔ enfants, ouverture des inscriptions.
+// Espace admin (#/admin) : comptes parents, liens parents ↔ enfants, inscriptions, durée d'essai et accès.
 // Connexion avec le mot de passe admin de la configuration (ADMIN_PASSWORD dans Docker).
 declare(strict_types=1);
 
@@ -54,12 +54,14 @@ function admin_overview(PDO $db): array
     }
     return [
         'signupOpen' => signup_open($db),
+        'trialDays' => trial_days($db),
         'parents' => array_map(fn ($p) => [
             'id' => (int) $p['id'],
             'email' => $p['email'],
             'createdAt' => $p['created_at'],
+            'access' => public_access($p),
             'childIds' => $childrenOf[(int) $p['id']] ?? [],
-        ], $db->query("SELECT id, email, created_at FROM pe_parents ORDER BY email")->fetchAll()),
+        ], $db->query("SELECT id, email, created_at, " . ACCESS_COLUMNS . " FROM pe_parents ORDER BY email")->fetchAll()),
         'children' => array_map(fn ($c) => [
             'id' => (int) $c['id'],
             'firstName' => $c['first_name'],
@@ -90,8 +92,39 @@ function handle_admin(PDO $db, ?array $session, string $action, array $body): vo
 
         case 'admin_settings': {
             require_admin($session);
-            if (!array_key_exists('signupOpen', $body)) fail(400, 'Réglage invalide.');
-            set_setting($db, 'signup_open', $body['signupOpen'] ? '1' : '0');
+            if (!array_key_exists('signupOpen', $body) && !array_key_exists('trialDays', $body)) fail(400, 'Réglage invalide.');
+            if (array_key_exists('signupOpen', $body)) set_setting($db, 'signup_open', $body['signupOpen'] ? '1' : '0');
+            if (array_key_exists('trialDays', $body)) {
+                $days = $body['trialDays'];
+                if (!is_int($days) || $days < 1 || $days > 365) fail(400, 'Durée d’essai invalide : entre 1 et 365 jours.');
+                set_setting($db, 'trial_days', (string) $days);
+            }
+            respond(admin_overview($db));
+        }
+
+        case 'admin_parent_access': {
+            // « Sans limite », « +7 jours » ou « Remettre l'essai » sur un compte parent.
+            require_admin($session);
+            $parent = admin_parent($db, $body['parentId'] ?? 0);
+            $id = (int) $parent['id'];
+            switch ($body['mode'] ?? '') {
+                case 'unlimited':
+                    $db->prepare("UPDATE pe_parents SET access_until = NULL WHERE id = ?")->execute([$id]);
+                    break;
+                case 'extend':
+                    // À partir de la fin actuelle si elle est à venir, sinon à partir de maintenant.
+                    $db->prepare("UPDATE pe_parents SET access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + INTERVAL 7 DAY WHERE id = ?")
+                        ->execute([$id]);
+                    break;
+                case 'trial':
+                    $db->prepare("UPDATE pe_parents SET access_until = NOW() + INTERVAL ? DAY WHERE id = ?")->execute([trial_days($db), $id]);
+                    break;
+                case 'end':
+                    $db->prepare("UPDATE pe_parents SET access_until = NOW() WHERE id = ?")->execute([$id]);
+                    break;
+                default:
+                    fail(400, 'Réglage d’accès invalide.');
+            }
             respond(admin_overview($db));
         }
 
@@ -101,8 +134,7 @@ function handle_admin(PDO $db, ?array $session, string $action, array $body): vo
             $password = str_param($body, 'password', 200);
             valid_parent_password($password);
             if (email_taken($db, $email)) fail(409, 'Un compte existe déjà avec cette adresse.');
-            $db->prepare("INSERT INTO pe_parents (email, password_hash) VALUES (?, ?)")
-                ->execute([$email, password_hash($password, PASSWORD_DEFAULT)]);
+            insert_parent($db, $email, $password);
             respond(admin_overview($db));
         }
 

@@ -80,7 +80,7 @@ function course_system_prompt(): string
 {
     $help = ILLUSTRATIONS_HELP;
     return <<<PROMPT
-Tu écris un cours pour un élève de CE1 (7 ans) dans l'appli « Premier Envol », où la mascotte Piou, un petit oiseau, accompagne l'enfant.
+Tu écris un cours pour un élève de CE1 (7 ans) dans l'appli « Piou », du nom de sa mascotte, un petit oiseau qui accompagne l'enfant.
 L'enfant lit encore lentement : chaque partie peut être lue à voix haute par la synthèse vocale du navigateur.
 
 Écris en français, avec des phrases courtes et des mots simples, en tutoyant l'enfant. Conforme au programme officiel de CE1.
@@ -104,7 +104,7 @@ function exam_system_prompt(): string
 {
     $help = ILLUSTRATIONS_HELP;
     return <<<PROMPT
-Tu prépares un examen pour un élève de CE1 (7 ans) dans l'appli « Premier Envol », sur un module du programme et son cours.
+Tu prépares un examen pour un élève de CE1 (7 ans) dans l'appli « Piou », sur un module du programme et son cours.
 L'enfant répond sur une tablette : il touche une réponse ou tape un mot ou un nombre court. Les énoncés peuvent être lus à voix haute.
 
 Règles :

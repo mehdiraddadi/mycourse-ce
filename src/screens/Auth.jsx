@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Piou from '../components/Piou.jsx';
 import { api } from '../lib/api.js';
 import { TopBar } from './Lessons.jsx';
@@ -6,20 +6,54 @@ import { TopBar } from './Lessons.jsx';
 export function Welcome({ onChild, onParent }) {
   return (
     <main className="screen welcome">
-      <Piou size={150} mood="cheer" />
-      <h1>Premier Envol</h1>
-      <p className="muted">Réviser le CE1 avec Piou</p>
-      <div className="welcome-actions">
-        <button type="button" className="role-btn child" onClick={onChild}>
-          <span aria-hidden="true">🧒</span>
-          Je suis un enfant
-        </button>
-        <button type="button" className="role-btn parent" onClick={onParent}>
-          <span aria-hidden="true">👨‍👩‍👧</span>
-          Je suis un parent
-        </button>
+      <div className="welcome-main">
+        <Piou size={150} mood="cheer" />
+        <h1>Piou</h1>
+        <p className="muted">Réviser l'école en s’amusant</p>
+        <div className="welcome-actions">
+          <button type="button" className="role-btn child" onClick={onChild}>
+            <span aria-hidden="true">🧒</span>
+            Je suis un enfant
+          </button>
+          <button type="button" className="role-btn parent" onClick={onParent}>
+            <span aria-hidden="true">👨‍👩‍👧</span>
+            Je suis un parent
+          </button>
+        </div>
       </div>
+      <VideoFrame />
     </main>
+  );
+}
+
+// Vidéo de présentation, en cadre comme sur YouTube : image + gros bouton lecture.
+// Rien n'est téléchargé avant le clic ; ensuite elle se lit dans le cadre (plein écran possible).
+function VideoFrame() {
+  const [playing, setPlaying] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    // Lancée juste après le clic : le navigateur autorise la lecture avec le son.
+    // S'il refuse quand même, les commandes de la vidéo permettent de la lancer.
+    if (playing) ref.current?.play().catch(() => {});
+  }, [playing]);
+  return (
+    <div className="video-card">
+      {playing ? (
+        <video ref={ref} src="./piou-video.mp4" poster="./piou-video.jpg" controls playsInline preload="none" />
+      ) : (
+        <button type="button" className="video-cover" onClick={() => setPlaying(true)} aria-label="Lire la vidéo de présentation de Piou (1 min 47)">
+          <img src="./piou-video.jpg" alt="" />
+          <span className="video-title">Découvrir Piou en vidéo</span>
+          <span className="video-play" aria-hidden="true">
+            <svg viewBox="0 0 68 48" width="68" height="48">
+              <path className="video-play-bg" d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.3.3 34 .3 34 .3s-21.3 0-26.6 1.4c-2.9.8-5.1 3.1-5.9 6C.1 13 .1 24 .1 24s0 11 1.4 16.3c.8 2.9 3 5.2 5.9 6 5.3 1.4 26.6 1.4 26.6 1.4s21.3 0 26.6-1.4c2.9-.8 5.1-3.1 5.9-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" />
+              <path d="M27 14v20l18-10z" fill="#fff" />
+            </svg>
+          </span>
+          <span className="video-duration">1:47</span>
+        </button>
+      )}
+    </div>
   );
 }
 

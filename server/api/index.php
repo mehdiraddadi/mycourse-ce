@@ -1,5 +1,5 @@
 <?php
-// API de Premier Envol : une seule adresse, l'action est dans le corps JSON.
+// API de Piou : une seule adresse, l'action est dans le corps JSON.
 declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/lib.php';
@@ -20,6 +20,7 @@ try {
     $db = db();
     ensure_schema($db);
     $session = current_session($db, $body);
+    require_access($db, $session, (string) ($body['action'] ?? ''));
 
     switch ($body['action'] ?? '') {
         // ----- Parent -----
@@ -32,9 +33,7 @@ try {
             $q = $db->prepare("SELECT 1 FROM pe_parents WHERE email = ?");
             $q->execute([$email]);
             if ($q->fetch()) fail(409, 'Un compte existe déjà avec cette adresse.');
-            $db->prepare("INSERT INTO pe_parents (email, password_hash) VALUES (?, ?)")
-                ->execute([$email, password_hash($password, PASSWORD_DEFAULT)]);
-            $id = (int) $db->lastInsertId();
+            $id = insert_parent($db, $email, $password);
             respond(['token' => create_session($db, 'parent', $id)]);
         }
 
@@ -88,14 +87,17 @@ try {
                 // Toutes les semaines (la plus récente d'abord) : l'enfant peut revoir les précédentes.
                 respond(['role' => 'child', 'child' => public_child($child, true), 'week' => current_week($db, $id), 'weeks' => child_weeks($db, $id)]);
             }
-            $q = $db->prepare("SELECT email FROM pe_parents WHERE id = ?");
+            $q = $db->prepare("SELECT email, " . ACCESS_COLUMNS . " FROM pe_parents WHERE id = ?");
             $q->execute([$id]);
             $parent = $q->fetch() ?: fail(401, 'Ce compte n’existe plus.');
+            $access = public_access($parent);
+            if ($access['expired']) respond(['role' => 'parent', 'parent' => ['email' => $parent['email']], 'access' => $access, 'children' => []]);
             $q = $db->prepare("SELECT c.* FROM pe_children c JOIN pe_parent_children pc ON pc.child_id = c.id WHERE pc.parent_id = ? ORDER BY c.id");
             $q->execute([$id]);
             respond([
                 'role' => 'parent',
                 'parent' => ['email' => $parent['email']],
+                'access' => $access,
                 'children' => array_map(fn ($c) => public_child($c, true) + [
                     'weeks' => child_weeks($db, (int) $c['id']),
                     'themes' => child_themes($db, (int) $c['id'], true),

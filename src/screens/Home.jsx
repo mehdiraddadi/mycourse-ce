@@ -67,7 +67,7 @@ export default function Home({ week, child, progress, offline, onStep, onLessons
       <header className="home-hero">
         <Piou size={110} mood={nextIndex === -1 ? 'cheer' : 'happy'} onClick={() => speak(greeting)} />
         <div>
-          <h1>Premier Envol</h1>
+          <h1>Piou</h1>
           <p className="bubble" onClick={() => speak(greeting)}>{greeting}</p>
         </div>
       </header>

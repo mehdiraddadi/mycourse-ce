@@ -49,7 +49,7 @@ function theme_exam_system_prompt(): string
 {
     $help = ILLUSTRATIONS_HELP;
     return <<<PROMPT
-Tu prépares une évaluation pour un élève de CE1 (7 ans) dans l'appli « Premier Envol ».
+Tu prépares une évaluation pour un élève de CE1 (7 ans) dans l'appli « Piou ».
 Le parent a choisi ce qu'elle doit vérifier : un thème décrit en quelques mots, les photos des fiches de la classe,
 ou les leçons et exercices déjà préparés à partir de ces fiches.
 L'enfant répond sur une tablette : il touche une réponse, tape un mot ou un nombre court, ou écrit une dictée.

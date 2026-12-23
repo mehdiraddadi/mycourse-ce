@@ -1,4 +1,4 @@
-# Premier Envol sur le serveur : site + API (app), base MariaDB (db), HTTPS (caddy).
+# Piou sur le serveur : site + API (app), base MariaDB (db), HTTPS (caddy).
 # Lancement : docker compose up -d --build   (le .env du serveur contient COMPOSE_FILE=docker-compose.prod.yml)
 name: premier-envol
 services:

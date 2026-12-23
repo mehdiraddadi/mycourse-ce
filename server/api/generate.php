@@ -97,7 +97,7 @@ function week_system_prompt(): string
 {
     $generators = implode("\n", array_map(fn ($k, $v) => "- $k : $v", array_keys(GENERATORS), GENERATORS));
     return <<<PROMPT
-Tu prépares la semaine de révision d’un élève de CE1 (7 ans) dans l’appli « Premier Envol ».
+Tu prépares la semaine de révision d’un élève de CE1 (7 ans) dans l’appli « Piou ».
 Le parent t’envoie les photos des fiches de la semaine (leçons, mémos de mots, dictées, fiches de maths).
 Chaque fin de semaine, l’élève a une évaluation en classe : l’appli doit l’y préparer.
 

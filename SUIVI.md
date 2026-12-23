@@ -1,4 +1,4 @@
-# Suivi du projet Premier Envol (CE1)
+# Suivi du projet Piou (CE1)
 
 Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour à chaque étape.
 
@@ -53,6 +53,16 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Correction** : `docker-compose.yml` = **local** ; `docker-compose.prod.yml` = **serveur** (Caddy/HTTPS).
   Sur le serveur, la ligne `COMPOSE_FILE=docker-compose.prod.yml` du `.env` fait utiliser la bonne configuration.
 
+
+### 23/12/2026 : appli renommée « Piou » et essai gratuit de 7 jours
+- **Nom** : « Premier Envol » devient « Piou » partout où il se voit (écrans, onglet, manifest, prompts IA, docs).
+  Les identifiants techniques `premier-envol-*` (volumes Docker, clés du navigateur…) sont gardés : les changer viderait la base.
+- **Essai gratuit** : colonne `access_until` dans `pe_parents` (`NULL` = sans limite). Un nouveau compte parent,
+  inscrit seul ou créé par l'admin, a 7 jours ; les comptes existants sont passés sans limite.
+- **À la fin de l'essai** : l'API refuse tout (code 402) au parent, sauf `me` et la déconnexion, et à ses enfants
+  (un enfant garde l'accès si au moins un de ses parents l'a). Aucune donnée n'est effacée.
+- **Admin** : durée de l'essai réglable ; sur chaque parent, « Sans limite », « +7 jours », « Remettre l'essai », « Couper l'accès ».
+- **Plus tard** : le paiement n'aura qu'à repousser `access_until` à la fin de la période payée.
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

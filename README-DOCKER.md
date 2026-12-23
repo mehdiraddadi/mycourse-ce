@@ -1,4 +1,4 @@
-# Premier Envol avec Docker (en local et sur le serveur IONOS)
+# Piou avec Docker (en local et sur le serveur IONOS)
 
 Une seule image Docker (`Dockerfile`) contient le site React compilé et l'API PHP 8.3 (Apache).
 Elle tourne avec une base MariaDB 11 :

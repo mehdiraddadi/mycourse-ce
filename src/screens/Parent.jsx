@@ -62,6 +62,18 @@ function useAction() {
   return { busy, error, run };
 }
 
+// Bandeau discret pendant l'essai gratuit (rien pour un compte sans limite).
+function TrialBanner({ access }) {
+  if (!access || access.unlimited || access.expired) return null;
+  const days = Math.ceil(access.secondsLeft / 86400);
+  const end = new Date(Date.now() + access.secondsLeft * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return (
+    <p className="trial-banner">
+      🎁 Essai gratuit : {days <= 1 ? 'se termine dans moins d’un jour' : `plus que ${days} jours`} (jusqu’au {end}).
+    </p>
+  );
+}
+
 export default function ParentApp({ me, onRefresh, onLogout }) {
   const [view, setView] = useState({ name: 'list' });
   const child = view.childId && me.children.find((c) => c.id === view.childId);
@@ -137,6 +149,7 @@ export default function ParentApp({ me, onRefresh, onLogout }) {
         <button type="button" className="secondary-btn small-btn" onClick={onLogout}>Se déconnecter</button>
       </div>
       <p className="muted small">Connecté : {me.parent.email}</p>
+      <TrialBanner access={me.access} />
 
       {me.children.length === 0 && (
         <section className="card">

@@ -1,4 +1,4 @@
-# Déployer Premier Envol sur IONOS
+# Déployer Piou sur IONOS
 
 Le site (React compilé) et l'API (PHP + MySQL) sont envoyés ensemble sur l'hébergement web IONOS.
 L'enfant et le parent l'utilisent ensuite depuis n'importe où, sans que l'ordinateur de la maison reste allumé.

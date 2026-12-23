@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lance Premier Envol sur cet ordinateur : base de données (Docker), API PHP et site.
+# Lance Piou sur cet ordinateur : base de données (Docker), API PHP et site.
 # La tablette de l'enfant s'y connecte par le Wi-Fi de la maison.
 set -euo pipefail
 cd "$(dirname "$0")"
