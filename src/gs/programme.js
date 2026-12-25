@@ -8,9 +8,18 @@
 //   pick   : show (ce qu'on regarde) + options (2 à 4 grosses cartes) + answer (indice de la bonne carte).
 //   order  : tiles (nombres à toucher dans l'ordre) ; la bonne suite est l'ordre croissant.
 //   clap   : show (l'image) + answer (nombre de syllabes : l'enfant tape dans les mains).
+//
+// Pour comprendre la réponse (facultatif ; seulement en grande section) :
+//   good    : la phrase courte dite quand c'est juste du premier coup.
+//   hint    : l'indice (première erreur, ou bouton 💡). Il aide à chercher sans donner la réponse.
+//   explain : l'explication complète, après une erreur.
+//   notion  : ce qui est travaillé ; une question ratée revient en fin de séance avec la même notion.
+// hint et explain : { view, ..., steps: [{ say, ... }] }, dessinés étape par étape par Explain.jsx.
 import { createParcours } from '../lib/parcours.js';
 import { pick, randInt, sample, shuffle } from '../lib/random.js';
-import { ALPHABET, LETTRES_PROCHES, MOTS, MOTS_LETTRE, NOMS_LETTRES, OBJETS, PRENOMS } from './lexique.js';
+import {
+  ALPHABET, LETTRES_PROCHES, MOTS, MOTS_LETTRE, NOMS_LETTRES, OBJETS, PRENOMS, REPERES, marquerDebut, marquerRime, morceaux,
+} from './lexique.js';
 
 // Une carte avec la bonne réponse et des distracteurs, mélangées.
 export function cards(right, wrongs, toCard) {
@@ -28,6 +37,25 @@ export function nearNumbers(n, count, min, max, spread = 3) {
 
 const sayLetter = (l) => NOMS_LETTRES[l] ?? l.toLowerCase();
 
+// Compter un par un ; au-delà de 10, on part de la dizaine déjà comptée (sinon c'est trop long).
+function countSteps(n) {
+  const from = n > 10 ? 10 : 1;
+  return Array.from({ length: n - from + 1 }, (_, i) => ({ say: String(from + i), lit: from + i }));
+}
+
+// Pour reconnaître un nombre écrit : l'indice montre la quantité, l'explication ajoute l'écriture.
+function numberHelp(n) {
+  const units = n - 10;
+  const steps = n > 10 ? [{ say: '10', lit: 10 }, { say: `et encore ${units}`, lit: n }] : countSteps(n);
+  const written = n >= 10 ? `${n} s'écrit avec un ${String(n)[0]}, puis un ${String(n)[1]}.` : `Le ${n} s'écrit comme ça.`;
+  return {
+    notion: `nombre-${n}`,
+    good: `C'est le ${n}.`,
+    hint: { view: 'count', emoji: '🔵', n, steps: [{ say: `${n}, c'est tout ça.` }, ...steps] },
+    explain: { view: 'count', emoji: '🔵', n, steps: [...steps, { say: written, lit: n, big: n }] },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Langage : lettres, prénom, sons
 // ---------------------------------------------------------------------------
@@ -43,6 +71,14 @@ function qPrenom(stage, { firstName }) {
       game: 'pick',
       say: 'Par quelle lettre commence ton prénom ?',
       reveal: `Ton prénom commence par ${sayLetter(first)}.`,
+      notion: 'prenom-lettre',
+      good: `Ton prénom commence par ${sayLetter(first)}.`,
+      hint: { steps: [{ say: 'Écoute bien le début de ton prénom.' }, { say: firstName, slow: true }] },
+      explain: {
+        view: 'words',
+        words: [{ mark: first, after: name.slice(1) }],
+        steps: [{ say: firstName, slow: true }, { say: `Ton prénom commence par ${sayLetter(first)}.`, mark: true }],
+      },
       show: { text: '🧒' },
       ...cards(first, wrongs, (l) => ({ text: l })),
     };
@@ -54,6 +90,21 @@ function qPrenom(stage, { firstName }) {
     game: 'pick',
     say: 'Trouve ton prénom !',
     reveal: `Voilà ton prénom : ${firstName}.`,
+    notion: 'prenom',
+    good: `C'est ton prénom, ${firstName}.`,
+    hint: {
+      view: 'words',
+      words: [{ mark: first }],
+      steps: [{ say: `Ton prénom commence par cette lettre : ${sayLetter(first ?? '')}.`, mark: true }],
+    },
+    explain: {
+      view: 'words',
+      words: [{ mark: first, after: name.slice(1) }],
+      steps: [
+        { say: `Ton prénom commence par ${sayLetter(first ?? '')}.`, mark: true },
+        { say: `Et ici, c'est écrit ${firstName}.`, mark: true },
+      ],
+    },
     ...cards(name, others, (p) => ({ text: p, small: true })),
   };
 }
@@ -63,11 +114,24 @@ function qLettre(stage) {
   let wrongs = sample(ALPHABET.filter((l) => l !== target && l !== LETTRES_PROCHES[target]), stage > 1 ? 3 : 2);
   // Quand l'enfant a progressé, la lettre qui ressemble est parfois proposée.
   if (stage > 0 && LETTRES_PROCHES[target] && Math.random() < 0.5) wrongs = [LETTRES_PROCHES[target], ...wrongs.slice(1)];
+  const [emoji, mot] = REPERES[target] ?? [];
+  const like = mot ? `${sayLetter(target)}, comme ${mot}.` : `${sayLetter(target)}.`;
   return {
     key: `lettre-${target}`,
     game: 'pick',
     say: `Touche la lettre ${sayLetter(target)}.`,
     reveal: `La lettre ${sayLetter(target)}, c'est celle-ci.`,
+    notion: `lettre-${target}`,
+    good: like,
+    hint: mot ? { view: 'words', words: [{ emoji }], steps: [{ say: `Écoute encore : ${like}` }] } : { steps: [{ say: `Écoute encore : ${like}`, slow: true }] },
+    explain: {
+      view: 'words',
+      words: [{ mark: target }],
+      steps: [
+        { say: `Voilà la lettre ${sayLetter(target)}.`, mark: true },
+        ...(mot ? [{ say: like, mark: true, words: [marquerDebut({ emoji, mot }, 1)] }] : []),
+      ],
+    },
     ...cards(target, wrongs, (l) => ({ text: l })),
   };
 }
@@ -81,6 +145,14 @@ function qPremiereLettre(stage) {
     game: 'pick',
     say: `${m.mot}. Par quelle lettre commence le mot ${m.mot} ?`,
     reveal: `${m.mot} commence par la lettre ${sayLetter(first)}.`,
+    notion: 'premiere',
+    good: `${m.mot} commence par ${sayLetter(first)}.`,
+    hint: { steps: [{ say: 'Écoute bien le début du mot.' }, { say: m.mot, slow: true }] },
+    explain: {
+      view: 'words',
+      words: [marquerDebut(m, 1)],
+      steps: [{ say: m.mot, slow: true }, { say: `${m.mot} commence par la lettre ${sayLetter(first)}.`, mark: true }],
+    },
     show: { emoji: m.emoji },
     ...cards(first, wrongs, (l) => ({ text: l })),
   };
@@ -88,6 +160,18 @@ function qPremiereLettre(stage) {
 
 // Les options sont dites dans la consigne : l'enfant ne peut pas lire le nom des images.
 const listWords = (options) => options.map((o) => o.word).join('… ');
+
+// Indice pour les sons : le mot écouté est redit à côté de chaque image, pour comparer à l'oreille.
+const pairHint = (say, target, options) => ({
+  view: 'words',
+  words: [{ emoji: target.emoji }],
+  steps: [{ say }, ...options.map((o) => ({ say: `${target.mot}… ${o.word}.`, slow: true, pause: 400, words: [{ emoji: target.emoji }, { emoji: o.emoji }] }))],
+});
+const pairExplain = (words, a, b, end) => ({
+  view: 'words',
+  words,
+  steps: [{ say: a.mot, slow: true, on: 0 }, { say: b.mot, slow: true, on: 1 }, { say: end, mark: true }],
+});
 
 function qSonDebut(stage) {
   const avecSon = MOTS.filter((m) => m.son);
@@ -101,6 +185,10 @@ function qSonDebut(stage) {
     game: 'pick',
     say: `Écoute bien : ${target.mot}. Quelle image commence comme ${target.mot} ? ${listWords(c.options)}.`,
     reveal: `${right.mot} commence comme ${target.mot}.`,
+    notion: 'son',
+    good: `${target.mot}, ${right.mot} : ça commence pareil.`,
+    hint: pairHint('Écoute bien le début des mots.', target, c.options),
+    explain: pairExplain([marquerDebut(target), marquerDebut(right)], target, right, `${target.mot}, ${right.mot} : ça commence pareil !`),
     show: { emoji: target.emoji, ear: true },
     ...c,
   };
@@ -118,6 +206,10 @@ function qRime(stage) {
     game: 'pick',
     say: `Quelle image finit comme ${target.mot} ? ${listWords(c.options)}.`,
     reveal: `${target.mot}, ${right.mot} : ça rime !`,
+    notion: 'rime',
+    good: `${target.mot}, ${right.mot} : ça rime !`,
+    hint: pairHint('Écoute bien la fin des mots.', target, c.options),
+    explain: pairExplain([marquerRime(target), marquerRime(right)], target, right, `${target.mot}, ${right.mot} : ça finit pareil, ça rime !`),
     show: { emoji: target.emoji, ear: true },
     ...c,
   };
@@ -126,11 +218,22 @@ function qRime(stage) {
 function qSyllabes(stage) {
   const max = stage > 0 ? 3 : 2;
   const m = pick(MOTS.filter((x) => x.syl >= 1 && x.syl <= max));
+  const { ecrits, dits } = morceaux(m.mot);
+  const total = `${m.syl} ${m.syl > 1 ? 'morceaux' : 'morceau'}`;
   return {
     key: `syl-${m.mot}`,
     game: 'clap',
     say: `${m.mot}. Tape dans tes mains pour chaque morceau du mot ${m.mot}.`,
-    reveal: `${m.mot} : ${m.syl} ${m.syl > 1 ? 'morceaux' : 'morceau'}.`,
+    reveal: `${m.mot} : ${total}.`,
+    notion: 'syl',
+    good: `${m.mot} : ${total}.`,
+    hint: { steps: [{ say: 'Écoute, je le dis doucement.' }, { say: `${dits.join('… ')}.`, slow: true }, { say: 'À toi de taper !' }] },
+    explain: {
+      view: 'clap',
+      emoji: m.emoji,
+      parts: ecrits.map((t) => t.toLocaleUpperCase('fr-FR')),
+      steps: [{ say: 'On tape ensemble.' }, ...dits.map((say, i) => ({ say, lit: i + 1, pause: 300 })), { say: `${m.mot} : ${total}.`, lit: m.syl, big: m.syl }],
+    },
     show: { emoji: m.emoji, word: m.mot },
     answer: m.syl,
   };
@@ -150,6 +253,7 @@ function qChiffre(stage) {
     game: 'pick',
     say: `Touche le chiffre ${n}.`,
     reveal: `Le ${n}, c'est celui-ci.`,
+    ...numberHelp(n),
     ...cards(n, nearNumbers(n, stage > 1 ? 3 : 2, 1, Math.max(max, 4), 4), (x) => ({ text: String(x) })),
   };
 }
@@ -163,6 +267,10 @@ function qCompter(stage, _ctx, { min, maxes }) {
     game: 'pick',
     say: 'Combien y en a-t-il ? Compte bien, puis touche le bon nombre.',
     reveal: `Il y en a ${n}.`,
+    notion: 'compter',
+    good: `Il y en a ${n}.`,
+    hint: { view: 'count', emoji, n, steps: [{ say: 'On compte ensemble.' }, ...countSteps(n), { say: 'Alors, combien ?', lit: n }] },
+    explain: { view: 'count', emoji, n, digits: true, steps: [{ say: 'Regarde, on compte.' }, ...countSteps(n), { say: `Il y en a ${n} !`, lit: n, big: n }] },
     show: { group: { emoji, n } },
     ...cards(n, nearNumbers(n, 2, Math.max(1, min - 2), max + 2, 2), (x) => ({ text: String(x) })),
   };
@@ -177,6 +285,10 @@ function qQuantite(stage) {
     game: 'pick',
     say: `Touche la boîte où il y a ${n} ${n > 1 ? 'objets' : 'objet'}.`,
     reveal: `Ici, il y en a ${n}.`,
+    notion: 'quantite',
+    good: `Il y en a ${n}.`,
+    hint: { view: 'count', emoji: '🔵', n, digits: true, steps: [{ say: `Il en faut ${n}, comme ça.` }, ...countSteps(n), { say: 'Compte dans chaque boîte.', lit: n }] },
+    explain: { view: 'count', emoji, n, digits: true, steps: [{ say: 'On compte la bonne boîte.' }, ...countSteps(n), { say: `Il y en a ${n} !`, lit: n, big: n }] },
     show: { text: String(n) },
     ...cards(n, nearNumbers(n, stage > 1 ? 2 : 1, 1, max, 3), (x) => ({ group: { emoji, n: x } })),
   };
@@ -196,6 +308,24 @@ function qComparer(stage) {
     game: 'pick',
     say: plus ? 'Où y en a-t-il le plus ?' : 'Où y en a-t-il le moins ?',
     reveal: plus ? `Ici, il y en a ${b} : c'est le plus.` : `Ici, il y en a ${a} : c'est le moins.`,
+    notion: `comparer-${plus}`,
+    good: plus ? `${b}, c'est plus que ${a}.` : `${a}, c'est moins que ${b}.`,
+    hint: {
+      view: 'compare',
+      emoji,
+      rows: c.options.map((o) => o.group.n),
+      steps: [{ say: 'On les met face à face.' }, { say: plus ? 'Regarde quelle ligne est la plus longue.' : 'Regarde quelle ligne est la plus courte.' }],
+    },
+    explain: {
+      view: 'compare',
+      emoji,
+      rows: c.options.map((o) => o.group.n),
+      steps: [
+        { say: 'On les met face à face.' },
+        { say: `Ici, ça dépasse : il y en a ${b}. Là, il y en a ${a}.`, extra: true, digits: true },
+        { say: plus ? `${b}, c'est le plus !` : `${a}, c'est le moins !`, extra: true, digits: true, win: right },
+      ],
+    },
     ...c,
   };
 }
@@ -206,6 +336,11 @@ function qPlusMoins(stage) {
   const n = minus ? randInt(2, max + 1) : randInt(1, max);
   const result = minus ? n - 1 : n + 1;
   const emoji = pick(OBJETS);
+  const change = [
+    { say: `Il y en a ${n}.`, shown: n },
+    { say: minus ? 'J’en enlève 1.' : 'J’en ajoute 1.', shown: minus ? n : n + 1, gone: minus, added: !minus },
+  ];
+  const after = (step) => ({ ...step, gone: minus });
   return {
     key: `plusmoins-${n}-${minus}`,
     game: 'pick',
@@ -213,6 +348,20 @@ function qPlusMoins(stage) {
       ? `Il y en a ${n}. Piou en prend 1. Combien en reste-t-il ?`
       : `Il y en a ${n}. Piou en ajoute 1. Combien y en a-t-il maintenant ?`,
     reveal: minus ? `${n} moins 1, ça fait ${result}.` : `${n} et encore 1, ça fait ${result}.`,
+    notion: `plusmoins-${minus}`,
+    good: minus ? `${n} moins 1, ça fait ${result}.` : `${n} et encore 1, ça fait ${result}.`,
+    hint: { view: 'count', emoji, n: Math.max(n, result), steps: [...change, after({ say: 'Compte-les maintenant.' })] },
+    explain: {
+      view: 'count',
+      emoji,
+      n: Math.max(n, result),
+      digits: true,
+      steps: [
+        ...change,
+        ...countSteps(result).map(after),
+        after({ say: minus ? `Il en reste ${result} !` : `Ça fait ${result} !`, lit: result, big: result }),
+      ],
+    },
     show: { group: { emoji, n }, change: minus ? -1 : 1 },
     // Piège fréquent : répondre le nombre de départ. Il fait partie des choix.
     ...cards(result, [n, nearNumbers(result, 2, minus ? 0 : 1, max + 2, 2).find((x) => x !== n)], (x) => ({ text: String(x) })),
@@ -223,11 +372,24 @@ function qRanger(stage) {
   const count = stage > 0 ? 4 : 3;
   const max = maxFor(stage, [5, 10, 20]);
   const values = sample(Array.from({ length: max }, (_, i) => i + 1), count);
+  const sorted = [...values].sort((x, y) => x - y);
   return {
-    key: `ranger-${[...values].sort((x, y) => x - y).join('-')}`,
+    key: `ranger-${sorted.join('-')}`,
     game: 'order',
     say: 'Touche les nombres dans l’ordre, du plus petit au plus grand.',
-    reveal: `Dans l'ordre : ${[...values].sort((x, y) => x - y).join(', ')}.`,
+    reveal: `Dans l'ordre : ${sorted.join(', ')}.`,
+    notion: 'ranger',
+    good: `${sorted.join(', ')}.`,
+    hint: { view: 'strip', max, steps: [{ say: 'Regarde la file des nombres.' }, { say: 'Cherche le plus petit parmi ceux qui restent.' }] },
+    explain: {
+      view: 'strip',
+      max,
+      steps: [
+        { say: 'On suit la file des nombres.' },
+        ...sorted.map((v, i) => ({ say: String(v), marks: sorted.slice(0, i + 1), pause: 300 })),
+        { say: `${sorted[0]} est le plus petit, ${sorted.at(-1)} est le plus grand.`, marks: sorted },
+      ],
+    },
     tiles: values,
   };
 }
@@ -241,6 +403,7 @@ function qNombre20(stage) {
     game: 'pick',
     say: `Touche le nombre ${n}.`,
     reveal: `${n}, c'est celui-ci.`,
+    ...numberHelp(n),
     ...cards(n, nearNumbers(n, 2, 10, 20, 4), (x) => ({ text: String(x) })),
   };
 }
@@ -283,4 +446,4 @@ const GS_DOMAINS = [
   },
 ];
 
-export const GS = createParcours({ key: 'gs', name: 'Grande section', domains: GS_DOMAINS, sessionLength: 6 });
+export const GS = createParcours({ key: 'gs', name: 'Grande section', domains: GS_DOMAINS, sessionLength: 6, retryMax: 3 });

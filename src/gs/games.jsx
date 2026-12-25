@@ -2,10 +2,13 @@
 // Chaque jeu appelle onResult(ok, revealed) une seule fois : ok = réussi du premier coup,
 // revealed = raté deux fois (la bonne réponse est montrée).
 // Une erreur : « Essaie encore ». Deux erreurs : Piou montre la bonne réponse.
+// Si la question a un indice et une explication (q.hint, q.explain : la grande section), c'est la séance
+// (GsApp) qui parle : le jeu appelle onHint() à la première erreur et reçoit « hint » quand l'indice est affiché.
 import { useState } from 'react';
 import { sfx } from '../lib/sfx.js';
 import { speak } from '../lib/speech.js';
 import { pick } from '../lib/random.js';
+import Explain from './Explain.jsx';
 
 const BRAVO = ['Bravo !', 'Super !', 'Oui, c’est ça !', 'Génial !', 'Bien joué !'];
 
@@ -15,9 +18,30 @@ export function cheer(said) {
   speak(said ? `Oui ! ${said}` : pick(BRAVO));
 }
 
-function tryAgain() {
+function success(q) {
+  if (q.explain) sfx.good();
+  else cheer(q.good);
+}
+
+function firstError(q, onHint) {
   sfx.bad();
-  speak('Essaie encore !');
+  if (q.hint) onHint();
+  else speak('Essaie encore !');
+}
+
+function lastError(q) {
+  sfx.bad();
+  if (!q.explain) speak(q.reveal);
+}
+
+// En haut du jeu : l'indice s'il est demandé (à la place de l'image s'il a son propre dessin).
+function Top({ q, hint }) {
+  return (
+    <>
+      {hint && <Explain key={hint.run} data={q.hint} intro={hint.intro} />}
+      {!(hint && q.hint.view) && <Show show={q.show} />}
+    </>
+  );
 }
 
 // Un groupe d'objets à compter, rangés par lignes de 5 (comme sur les doigts de la main).
@@ -84,31 +108,34 @@ function CardFace({ option }) {
 }
 
 // Touche la bonne image (lettres, nombres, images, groupes d'objets).
-export function PickGame({ q, onResult }) {
+export function PickGame({ q, onResult, hint, onHint }) {
   const [wrong, setWrong] = useState([]);
+  const [errors, setErrors] = useState(0);
   const [state, setState] = useState('ask'); // ask | good | reveal
 
   function choose(i) {
     if (state !== 'ask' || wrong.includes(i)) return;
     if (i === q.answer) {
-      cheer(q.good);
+      success(q);
       setState('good');
-      onResult(wrong.length === 0, false);
-    } else if (wrong.length >= 1) {
-      sfx.bad();
-      speak(q.reveal);
+      onResult(errors === 0, false);
+    } else if (errors >= 1) {
+      lastError(q);
       setWrong([...wrong, i]);
       setState('reveal');
       onResult(false, true);
     } else {
-      tryAgain();
+      firstError(q, onHint);
+      setErrors(1);
       setWrong([i]);
+      // Deux cartes seulement : on rend la carte ratée, sinon il n'y aurait plus rien à chercher.
+      if (q.hint && q.options.length === 2) setTimeout(() => setWrong((w) => (w.length === 1 ? [] : w)), 1200);
     }
   }
 
   return (
     <>
-      <Show show={q.show} />
+      <Top q={q} hint={hint} />
       <div className={`gs-cards n${q.options.length} ${q.options.some((o) => o.group) ? 'groups' : ''} ${q.options.some((o) => o.word && !o.emoji) ? 'words' : ''}`}>
         {q.options.map((o, i) => {
           const cls = state !== 'ask' && i === q.answer ? 'right' : wrong.includes(i) ? 'wrong' : '';
@@ -124,7 +151,7 @@ export function PickGame({ q, onResult }) {
 }
 
 // Range les nombres : toucher du plus petit au plus grand.
-export function OrderGame({ q, onResult }) {
+export function OrderGame({ q, onResult, hint, onHint }) {
   const sorted = [...q.tiles].sort((a, b) => a - b);
   const [done, setDone] = useState(0);
   const [errors, setErrors] = useState(0);
@@ -135,21 +162,20 @@ export function OrderGame({ q, onResult }) {
     if (state !== 'ask' || sorted.indexOf(value) < done) return;
     if (value === sorted[done]) {
       sfx.good();
-      speak(String(value));
+      if (done + 1 < sorted.length || !q.explain) speak(String(value));
       if (done + 1 === sorted.length) {
-        cheer();
+        if (!q.explain) cheer();
         setState('good');
         onResult(errors === 0, false);
       }
       setDone(done + 1);
     } else if (errors >= 1) {
-      sfx.bad();
-      speak(q.reveal);
+      lastError(q);
       setDone(sorted.length);
       setState('reveal');
       onResult(false, true);
     } else {
-      tryAgain();
+      firstError(q, onHint);
       setErrors(1);
       setShake(value);
       setTimeout(() => setShake(null), 500);
@@ -158,6 +184,7 @@ export function OrderGame({ q, onResult }) {
 
   return (
     <>
+      <Top q={q} hint={hint} />
       <div className="gs-order-track" aria-hidden="true">
         {sorted.map((v, i) => (
           <span key={v} className={`gs-slot ${i < done ? 'filled' : ''}`}>{i < done ? v : ''}</span>
@@ -178,7 +205,7 @@ export function OrderGame({ q, onResult }) {
 }
 
 // Les syllabes : l'enfant tape dans ses mains (sur le gros bouton) pour chaque morceau du mot.
-export function ClapGame({ q, onResult }) {
+export function ClapGame({ q, onResult, hint, onHint }) {
   const [claps, setClaps] = useState(0);
   const [errors, setErrors] = useState(0);
   const [state, setState] = useState('ask');
@@ -192,17 +219,16 @@ export function ClapGame({ q, onResult }) {
   function validate() {
     if (state !== 'ask' || claps === 0) return;
     if (claps === q.answer) {
-      cheer();
+      success(q);
       setState('good');
       onResult(errors === 0, false);
     } else if (errors >= 1) {
-      sfx.bad();
-      speak(q.reveal);
+      lastError(q);
       setClaps(q.answer);
       setState('reveal');
       onResult(false, true);
     } else {
-      tryAgain();
+      firstError(q, onHint);
       setErrors(1);
       setClaps(0);
     }
@@ -210,7 +236,7 @@ export function ClapGame({ q, onResult }) {
 
   return (
     <>
-      <Show show={q.show} />
+      <Top q={q} hint={hint} />
       <div className={`gs-claps ${state}`} aria-label={`${claps}`}>
         {Array.from({ length: Math.max(claps, 1) }, (_, i) => (
           <span key={i} className={`gs-clap-dot ${i < claps ? 'on' : ''}`}>👏</span>

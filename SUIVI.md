@@ -111,6 +111,15 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Non limité** : la rédaction des cours, faite une seule fois par module pour tout le monde.
 - **À revoir avec le paiement** : un compte qui a une date de fin d'accès est traité comme un essai.
 
+### 25/12/2026 : grande section, indices et explications
+- **Pourquoi** : l'enfant répondait sans être sûr ; « Bravo » ou « Essaie encore » ne lui disait pas pourquoi.
+- **Première erreur** (ou bouton 💡) : un indice animé, sans la réponse. **Deuxième erreur**, ou réponse trouvée après une erreur :
+  l'explication animée, puis ▶. **Juste du premier coup** : une phrase courte (« Oui ! Il y en a 4. »).
+- **Deux cartes** : la carte ratée redevient disponible (avant, il n'en restait qu'une).
+- **Questions ratées** : 3 au plus reviennent en fin de séance, avec la même notion ; elles ne changent pas les étoiles.
+- **Code** : `hint`, `explain`, `good`, `notion` dans `src/gs/programme.js`, dessins dans `src/gs/Explain.jsx`, `speakSteps` dans `speech.js`.
+  Le CP partage les mêmes jeux mais n'a pas (encore) d'explications : il fonctionne comme avant.
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

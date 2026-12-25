@@ -34,17 +34,69 @@ export const sayFractions = (text) =>
   });
 
 export function speak(text, { slower = false, onEnd } = {}) {
+  stopSequence();
   if (!canSpeak || !text) return;
+  utter(text, slower, onEnd);
+}
+
+function utter(text, slower, onEnd) {
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(sayFractions(String(text)));
   u.lang = 'fr-FR';
   if (voice) u.voice = voice;
   u.rate = slower ? baseRate - 0.2 : baseRate;
-  if (onEnd) u.onend = onEnd;
+  if (onEnd) {
+    u.onend = onEnd;
+    u.onerror = onEnd;
+  }
   window.speechSynthesis.speak(u);
+  return u;
+}
+
+// Une explication en plusieurs étapes : [{ say, slow?, pause? }]. onStep(i) est appelé au début de chaque étape
+// (pour l'animation), onDone à la fin. Une minuterie prend le relais si la voix manque ou ne signale pas sa fin.
+// Toute autre parole de Piou arrête l'explication. Renvoie une fonction pour l'arrêter.
+let sequence = null;
+
+function stopSequence() {
+  if (sequence) clearTimeout(sequence.timer);
+  sequence = null;
+}
+
+export function speakSteps(steps, { onStep, onDone } = {}) {
+  stopSequence();
+  const seq = { timer: null, utterance: null };
+  sequence = seq;
+
+  function run(i) {
+    if (sequence !== seq) return;
+    if (i >= steps.length) {
+      sequence = null;
+      onDone?.();
+      return;
+    }
+    const { say, slow, pause = 120 } = steps[i];
+    onStep?.(i);
+    let ended = false;
+    const end = () => {
+      if (ended || sequence !== seq) return;
+      ended = true;
+      clearTimeout(seq.timer);
+      seq.timer = setTimeout(() => run(i + 1), pause);
+    };
+    seq.timer = setTimeout(end, canSpeak ? 2500 + say.length * 150 : 500 + say.length * 60);
+    // On garde l'objet : sinon certains navigateurs l'effacent et la fin n'est jamais signalée.
+    if (canSpeak) seq.utterance = utter(say, slow, end);
+  }
+
+  run(0);
+  return () => {
+    if (sequence === seq) stopSpeaking();
+  };
 }
 
 export function stopSpeaking() {
+  stopSequence();
   if (canSpeak) window.speechSynthesis.cancel();
 }
 
@@ -52,6 +104,7 @@ export function stopSpeaking() {
 export function speakLang(text, lang) {
   if (!canSpeak || !text) return;
   if (!lang || lang.startsWith('fr')) return speak(text);
+  stopSequence();
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;

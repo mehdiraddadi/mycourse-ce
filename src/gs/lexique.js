@@ -94,3 +94,42 @@ export const PRENOMS = ['LÉO', 'EMMA', 'NOAH', 'JADE', 'HUGO', 'LOUISE', 'TOM',
 
 // Objets à compter : de gros emojis bien distincts.
 export const OBJETS = ['🍎', '⭐', '🎈', '🐟', '🌸', '🍓', '🐞', '🚗', '🦆', '🍪', '🐣', '🧸'];
+
+// Un mot repère par lettre (« B, comme ballon »). Pas de mot-image simple pour X.
+export const REPERES = {
+  A: ['✈️', 'avion'], B: ['🎈', 'ballon'], C: ['🦆', 'canard'], D: ['🦕', 'dinosaure'], E: ['🐌', 'escargot'], F: ['🌸', 'fleur'],
+  G: ['🎂', 'gâteau'], H: ['🦔', 'hérisson'], I: ['🏝️', 'île'], J: ['🤹', 'jongleur'], K: ['🐨', 'koala'], L: ['🐰', 'lapin'],
+  M: ['🏠', 'maison'], N: ['☁️', 'nuage'], O: ['🍊', 'orange'], P: ['🐟', 'poisson'], Q: ['4️⃣', 'quatre'], R: ['🤖', 'robot'],
+  S: ['☀️', 'soleil'], T: ['🐢', 'tortue'], U: ['🏭', 'usine'], V: ['🚲', 'vélo'], W: ['🚃', 'wagon'], Y: ['🪀', 'yoyo'], Z: ['🦓', 'zèbre'],
+};
+
+// Les mots de plusieurs syllabes, découpés comme on les écrit.
+const DECOUPES = [
+  'che|val', 'châ|teau', 'chou|ette', 'chaus|sette', 'la|pin', 'lu|nettes', 'ci|tron', 'ser|pent', 'so|leil', 'sou|ris', 'sa|pin', 'mai|son',
+  'mo|to', 'mou|ton', 'mar|teau', 'pois|son', 'pin|gouin', 'pa|ra|pluie', 'pa|pil|lon', 'piz|za', 'bal|lon', 'ba|teau', 'ba|nane', 'vé|lo',
+  'voi|ture', 'co|chon', 'ca|nard', 'cro|co|dile', 'ca|rotte', 'ca|deau', 'cou|ronne', 'gâ|teau', 'gui|tare', 'go|rille', 'gi|rafe', 'tor|tue',
+  'to|mate', 'trom|pette', 'four|chette', 'fu|sée', 'rai|sin', 're|nard', 'ro|bot', 'di|no|saure', 'dau|phin', 'é|lé|phant', 'a|na|nas',
+  'a|vion', 'a|beille', 'arc-|en-|ciel', 'es|car|got', 'oi|seau',
+];
+// Quand un morceau lu tout seul par la voix ne donne pas le bon son (le « son » de maison se dit « zon »).
+const MORCEAUX_DITS = {
+  maison: 'mai|zon', chaussette: 'chau|sette', poisson: 'poi|son', papillon: 'pa|pi|yon', pizza: 'pid|za', ballon: 'ba|lon', fusée: 'fu|zée',
+  raisin: 'rai|zin', robot: 'ro|bo', dinosaure: 'di|no|zore', 'arc-en-ciel': 'ar|quand|ciel', oiseau: 'oi|zo',
+};
+const ECRITS = Object.fromEntries(DECOUPES.map((d) => [d.replaceAll('|', ''), d.split('|')]));
+
+// Les morceaux d'un mot : écrits (à montrer) et dits (pour la voix).
+export function morceaux(mot) {
+  const ecrits = ECRITS[mot] ?? [mot];
+  return { ecrits, dits: MORCEAUX_DITS[mot]?.split('|') ?? ecrits };
+}
+
+// Le mot en capitales, coupé autour de la partie qu'on entend au début ou à la fin (affichée en couleur).
+const upper = (t) => t.toLocaleUpperCase('fr-FR');
+export function marquerDebut(m, letters = m.son === 'ch' ? 2 : 1) {
+  return { emoji: m.emoji, mark: upper(m.mot.slice(0, letters)), after: upper(m.mot.slice(letters)) };
+}
+export function marquerRime(m) {
+  const at = m.mot.search(/(eau|ettes?|ain|in|on|ot|it|is|ie|at|o|a)$/);
+  return { emoji: m.emoji, before: upper(m.mot.slice(0, at)), mark: upper(m.mot.slice(at)) };
+}

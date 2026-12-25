@@ -6,8 +6,9 @@ import Piou from '../components/Piou.jsx';
 import { LogoutModal } from '../screens/Home.jsx';
 import { sfx } from '../lib/sfx.js';
 import { starsFor } from '../lib/storage.js';
-import { setSlowVoice, speak, stopSpeaking } from '../lib/speech.js';
+import { setSlowVoice, speak, speakSteps, stopSpeaking } from '../lib/speech.js';
 import { useProgressSync } from '../lib/useProgressSync.js';
+import Explain from './Explain.jsx';
 import { GAMES } from './games.jsx';
 
 function Stars({ n, max = 3, big = false }) {
@@ -57,6 +58,7 @@ export default function GsApp({ parcours, child, onLogout, onExpired }) {
           key={screen.run}
           module={screen.module}
           items={screen.items}
+          makeRetries={(missed, items) => parcours.retries(screen.module, parcours.result(latest.current, screen.module.id), ctx, missed, items)}
           written={parcours.written}
           autoRead={settings.autoRead}
           onQuit={() => go(screen.back)}
@@ -190,11 +192,16 @@ function DomainScreen({ parcours, ctx, domain, progress, onBack, onStart }) {
 }
 
 // ---------------------------------------------------------------------------
-// Une séance : la consigne est lue à chaque question
+// Une séance : la consigne est lue à chaque question.
+// Avec explications (grande section) : un indice à la première erreur ou avec 💡 ; après une erreur, l'explication
+// complète, même si l'enfant finit par trouver (il a pu deviner) ; les questions ratées reviennent à la fin.
 // ---------------------------------------------------------------------------
 
-function SessionScreen({ module, items, written, autoRead, onQuit, onFinish }) {
+function SessionScreen({ module, items: firstItems, makeRetries, written, autoRead, onQuit, onFinish }) {
+  const [items, setItems] = useState(firstItems);
   const [index, setIndex] = useState(0);
+  const [hint, setHint] = useState(null); // { run, intro } : l'indice affiché
+  const [explain, setExplain] = useState(null); // { run, done } : l'explication affichée à la place du jeu
   const [answers, setAnswers] = useState([]);
   const [state, setState] = useState('ask'); // ask | good | reveal
   const timer = useRef(null);
@@ -202,18 +209,31 @@ function SessionScreen({ module, items, written, autoRead, onQuit, onFinish }) {
   const Game = GAMES[q.game];
 
   useEffect(() => {
-    if (autoRead) speak(q.say);
+    if (autoRead) speak(q.retry ? `On essaie encore une fois. ${q.say}` : q.say);
   }, [q, autoRead]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function next(list) {
-    if (index + 1 >= items.length) onFinish(list);
+    clearTimeout(timer.current);
+    let count = items.length;
+    if (index + 1 >= count && !q.retry) {
+      const retries = makeRetries(list.filter((a) => !a.ok).map((a) => a.item), items);
+      setItems([...items, ...retries]);
+      count += retries.length;
+    }
+    // Les questions reposées servent à comprendre : elles ne changent pas les étoiles.
+    if (index + 1 >= count) onFinish(list.filter((a) => !a.item.retry));
     else {
       setIndex(index + 1);
       setState('ask');
+      setHint(null);
+      setExplain(null);
     }
   }
+
+  const showHint = (intro) => setHint({ run: Date.now(), intro });
+  const showExplain = () => setExplain({ run: Date.now(), done: false });
 
   // ok : réussi du premier coup (compte pour les étoiles).
   // revealed : raté deux fois, Piou a montré la réponse : on attend que l'enfant touche ▶.
@@ -222,7 +242,24 @@ function SessionScreen({ module, items, written, autoRead, onQuit, onFinish }) {
     const list = [...answers, { item: q, ok }];
     setAnswers(list);
     setState(revealed ? 'reveal' : 'good');
+    if (q.explain) {
+      if (ok) {
+        // La minuterie de secours sert si l'enfant coupe la voix en touchant l'image.
+        timer.current = setTimeout(() => next(list), 7000);
+        speakSteps([{ say: `Oui ! ${q.good}`, pause: 500 }], { onDone: () => next(list) });
+      } else {
+        // On laisse voir la bonne carte un instant, puis l'explication prend la place du jeu.
+        speak(revealed ? 'Regarde, je te montre.' : 'Oui, c’est ça !');
+        timer.current = setTimeout(showExplain, 1700);
+      }
+      return;
+    }
     if (!revealed) timer.current = setTimeout(() => next(list), 1600);
+  }
+
+  function replay() {
+    if (explain) showExplain();
+    else if (state === 'ask' || !q.explain) speak(q.say);
   }
 
   return (
@@ -238,16 +275,23 @@ function SessionScreen({ module, items, written, autoRead, onQuit, onFinish }) {
       </header>
 
       <div className="gs-ask">
-        <Piou size={70} mood={state === 'good' ? 'cheer' : state === 'reveal' ? 'oops' : 'happy'} onClick={() => speak(q.say)} />
-        <button type="button" className="gs-replay" onClick={() => speak(q.say)} aria-label="Réécouter la consigne">🔊</button>
+        <Piou size={70} mood={state === 'good' ? 'cheer' : state === 'reveal' ? 'oops' : 'happy'} onClick={replay} />
+        <button type="button" className="gs-replay" onClick={replay} aria-label={explain ? 'Revoir l’explication' : 'Réécouter la consigne'}>🔊</button>
+        {q.hint && state === 'ask' && (
+          <button type="button" className="gs-replay gs-help" onClick={() => showHint()} aria-label="Aide-moi">💡</button>
+        )}
         {written && <p className="gs-written">{q.text ?? q.say}</p>}
       </div>
 
       <div className="gs-play-area" key={q.key}>
-        <Game q={q} onResult={onResult} />
+        {explain ? (
+          <Explain key={explain.run} data={q.explain} onDone={() => setExplain((e) => ({ ...e, done: true }))} />
+        ) : (
+          <Game q={q} onResult={onResult} hint={hint} onHint={() => showHint('Presque !')} />
+        )}
       </div>
 
-      {state === 'reveal' && (
+      {(q.explain ? explain?.done : state === 'reveal') && (
         <div className="gs-next">
           <button type="button" className="gs-round-btn ok big" onClick={() => next(answers)} aria-label="Question suivante">▶</button>
         </div>

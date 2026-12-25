@@ -11,7 +11,7 @@ export function stageFor(result) {
   return wins >= 3 ? 2 : wins >= 1 ? 1 : 0;
 }
 
-export function createParcours({ key, name, domains, sessionLength, written = false }) {
+export function createParcours({ key, name, domains, sessionLength, written = false, retryMax = 0 }) {
   const modules = domains.flatMap((d) => d.modules.map((m) => ({ ...m, domain: d.id, color: d.color })));
   const result = (progress, moduleId) => progress?.[key]?.[moduleId] ?? null;
   const isReady = (module, ctx) => !module.ready || module.ready(ctx);
@@ -32,6 +32,23 @@ export function createParcours({ key, name, domains, sessionLength, written = fa
       if (!items[items.length - 1]?.key.startsWith(q.key)) items.push({ ...q, key: `${q.key}-${items.length}`, skill: module.id });
     }
     return items;
+  }
+
+  // Les questions ratées reviennent en fin de séance (retryMax au plus) : même notion, avec d'autres images ou nombres.
+  function retries(module, prev, ctx, missed, items) {
+    const stage = stageFor(prev);
+    const keys = new Set(items.map((it) => it.key));
+    return missed.slice(0, retryMax).map((old, n) => {
+      let found = null;
+      for (let tries = 0; !found && tries < 300; tries++) {
+        const q = module.make(stage, ctx);
+        // Une lettre ou un nombre à reconnaître : c'est forcément la même clé, seuls les autres choix changent.
+        if (q.notion === old.notion && (!keys.has(q.key) || tries > 150)) found = q;
+      }
+      found ??= old;
+      keys.add(found.key);
+      return { ...found, key: `${found.key}-encore${n}`, skill: module.id, retry: true };
+    });
   }
 
   function record(progress, moduleId, answers) {
@@ -74,5 +91,5 @@ export function createParcours({ key, name, domains, sessionLength, written = fa
 
   const totalStars = (progress) => Object.values(progress?.[key] ?? {}).reduce((sum, r) => sum + (r?.stars ?? 0), 0);
 
-  return { key, name, domains, modules, sessionLength, written, result, isReady, build, record, daily, doneToday, totalStars };
+  return { key, name, domains, modules, sessionLength, written, result, isReady, build, retries, record, daily, doneToday, totalStars };
 }
