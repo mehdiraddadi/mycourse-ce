@@ -41,7 +41,8 @@ export default function GsApp({ parcours, child, onLogout, onExpired }) {
 
   function start(module) {
     const items = parcours.build(module, parcours.result(latest.current, module.id), ctx);
-    go({ name: 'session', module, items, run: Date.now(), back: screen.name === 'domain' ? screen : { name: 'home' } });
+    const lesson = parcours.lesson(module, parcours.result(latest.current, module.id));
+    go({ name: 'session', module, items, lesson, run: Date.now(), back: screen.name === 'domain' ? screen : { name: 'home' } });
   }
 
   async function logout() {
@@ -58,6 +59,7 @@ export default function GsApp({ parcours, child, onLogout, onExpired }) {
           key={screen.run}
           module={screen.module}
           items={screen.items}
+          lesson={screen.lesson}
           makeRetries={(missed, items) => parcours.retries(screen.module, parcours.result(latest.current, screen.module.id), ctx, missed, items)}
           written={parcours.written}
           autoRead={settings.autoRead}
@@ -197,11 +199,13 @@ function DomainScreen({ parcours, ctx, domain, progress, onBack, onStart }) {
 // complète, même si l'enfant finit par trouver (il a pu deviner) ; les questions ratées reviennent à la fin.
 // ---------------------------------------------------------------------------
 
-function SessionScreen({ module, items: firstItems, makeRetries, written, autoRead, onQuit, onFinish }) {
+function SessionScreen({ module, items: firstItems, lesson, makeRetries, written, autoRead, onQuit, onFinish }) {
   const [items, setItems] = useState(firstItems);
   const [index, setIndex] = useState(0);
   const [hint, setHint] = useState(null); // { run, intro } : l'indice affiché
   const [explain, setExplain] = useState(null); // { run, done } : l'explication affichée à la place du jeu
+  const [learning, setLearning] = useState(lesson?.auto ? 1 : 0); // la leçon à l'écran (le numéro change pour la rejouer)
+  const [lit, setLit] = useState(null); // le wagon ou le mot allumé pendant que Piou parle
   const [answers, setAnswers] = useState([]);
   const [state, setState] = useState('ask'); // ask | good | reveal
   const timer = useRef(null);
@@ -209,10 +213,19 @@ function SessionScreen({ module, items: firstItems, makeRetries, written, autoRe
   const Game = GAMES[q.game];
 
   useEffect(() => {
-    if (autoRead) speak(q.retry ? `On essaie encore une fois. ${q.say}` : q.say);
-  }, [q, autoRead]);
+    if (learning) return;
+    if (autoRead) ask(q.retry ? 'On essaie encore une fois. ' : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, autoRead, learning > 0]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // La consigne : une phrase (say), ou plusieurs étapes qui montrent en même temps (ask).
+  function ask(intro = '') {
+    if (!q.ask) return speak(intro + q.say);
+    const steps = q.ask.map((s, i) => (i === 0 ? { ...s, say: intro + s.say } : s));
+    speakSteps(steps, { onStep: (i) => setLit(steps[i].lit ?? null), onDone: () => setLit(null) });
+  }
 
   function next(list) {
     clearTimeout(timer.current);
@@ -228,11 +241,15 @@ function SessionScreen({ module, items: firstItems, makeRetries, written, autoRe
       setIndex(index + 1);
       setState('ask');
       setHint(null);
+      setLit(null);
       setExplain(null);
     }
   }
 
-  const showHint = (intro) => setHint({ run: Date.now(), intro });
+  const showHint = (intro) => {
+    setLit(null);
+    setHint({ run: Date.now(), intro });
+  };
   const showExplain = () => setExplain({ run: Date.now(), done: false });
 
   // ok : réussi du premier coup (compte pour les étoiles).
@@ -241,15 +258,16 @@ function SessionScreen({ module, items: firstItems, makeRetries, written, autoRe
   function onResult(ok, revealed) {
     const list = [...answers, { item: q, ok }];
     setAnswers(list);
+    setLit(null);
     setState(revealed ? 'reveal' : 'good');
     if (q.explain) {
       if (ok) {
         // La minuterie de secours sert si l'enfant coupe la voix en touchant l'image.
         timer.current = setTimeout(() => next(list), 7000);
-        speakSteps([{ say: `Oui ! ${q.good}`, pause: 500 }], { onDone: () => next(list) });
+        speakSteps([{ say: `Bravo ! ${q.good}`, pause: 500 }], { onDone: () => next(list) });
       } else {
         // On laisse voir la bonne carte un instant, puis l'explication prend la place du jeu.
-        speak(revealed ? 'Regarde, je te montre.' : 'Oui, c’est ça !');
+        speak(revealed ? 'Regarde, je te montre.' : 'Bravo, c’est ça !');
         timer.current = setTimeout(showExplain, 1700);
       }
       return;
@@ -257,9 +275,15 @@ function SessionScreen({ module, items: firstItems, makeRetries, written, autoRe
     if (!revealed) timer.current = setTimeout(() => next(list), 1600);
   }
 
+  function endLesson() {
+    stopSpeaking();
+    setLearning(0);
+  }
+
   function replay() {
-    if (explain) showExplain();
-    else if (state === 'ask' || !q.explain) speak(q.say);
+    if (learning) setLearning(learning + 1);
+    else if (explain) showExplain();
+    else if (state === 'ask' || !q.explain) ask();
   }
 
   return (
@@ -277,20 +301,39 @@ function SessionScreen({ module, items: firstItems, makeRetries, written, autoRe
       <div className="gs-ask">
         <Piou size={70} mood={state === 'good' ? 'cheer' : state === 'reveal' ? 'oops' : 'happy'} onClick={replay} />
         <button type="button" className="gs-replay" onClick={replay} aria-label={explain ? 'Revoir l’explication' : 'Réécouter la consigne'}>🔊</button>
-        {q.hint && state === 'ask' && (
+        {lesson && !learning && state === 'ask' && (
+          <button
+            type="button"
+            className="gs-replay gs-help"
+            onClick={() => {
+              setHint(null);
+              setLit(null);
+              setLearning(1);
+            }}
+            aria-label="Voir la leçon"
+          >🎓</button>
+        )}
+        {q.hint && !learning && state === 'ask' && (
           <button type="button" className="gs-replay gs-help" onClick={() => showHint()} aria-label="Aide-moi">💡</button>
         )}
         {written && <p className="gs-written">{q.text ?? q.say}</p>}
       </div>
 
       <div className="gs-play-area" key={q.key}>
-        {explain ? (
+        {learning ? (
+          <Explain key={`lecon-${learning}`} data={lesson.data} />
+        ) : explain ? (
           <Explain key={explain.run} data={q.explain} onDone={() => setExplain((e) => ({ ...e, done: true }))} />
         ) : (
-          <Game q={q} onResult={onResult} hint={hint} onHint={() => showHint('Presque !')} />
+          <Game q={q} onResult={onResult} hint={hint} onHint={() => showHint('Presque !')} lit={lit} onLit={setLit} />
         )}
       </div>
 
+      {learning > 0 && (
+        <div className="gs-next">
+          <button type="button" className="gs-round-btn ok big" onClick={endLesson} aria-label="À moi de jouer">▶</button>
+        </div>
+      )}
       {(q.explain ? explain?.done : state === 'reveal') && (
         <div className="gs-next">
           <button type="button" className="gs-round-btn ok big" onClick={() => next(answers)} aria-label="Question suivante">▶</button>

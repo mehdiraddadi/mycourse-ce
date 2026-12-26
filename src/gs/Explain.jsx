@@ -4,10 +4,14 @@
 //   compare : emoji, rows ; étape : extra (ce qui dépasse), digits, win (la quantité gagnante)
 //   words   : words [{ emoji, before, mark, after }] ; étape : on (mot en cours), mark (colorer la partie entendue)
 //   clap    : emoji, parts ; étape : lit, big
+//   dix     : emoji ; étape : units (ceux en plus de la boîte de 10), lit (déjà comptés, à partir de 10), big (le total)
+//   train   : wagons ; étape : lit (le wagon allumé)
+//   trains  : rows [{ emoji, wagons }], side ('debut' | 'fin') ; étape : on (mot en cours), mark (colorer la partie entendue)
 //   strip   : max ; étape : marks (nombres placés)
 // Sans view, il n'y a que la voix.
 import { useEffect, useState } from 'react';
 import { speakSteps } from '../lib/speech.js';
+import Train from './Train.jsx';
 
 function Count({ emoji, n, lit = 0, shown = n, added, gone, digits, big }) {
   return (
@@ -78,15 +82,52 @@ function Strip({ max, marks = [] }) {
   );
 }
 
-const VIEWS = { count: Count, compare: Compare, words: Words, clap: Clap, strip: Strip };
+// Un train par mot : le wagon à écouter (le premier ou le dernier) s'allume.
+function Trains({ rows, side, on, mark }) {
+  return (
+    <div className="gs-ex-trains">
+      {rows.map((r, i) => (
+        <div key={i} className={`gs-ex-train ${on === i ? 'on' : ''}`}>
+          <span className="gs-ex-emoji">{r.emoji}</span>
+          <Train small wagons={r.wagons} mark={mark} lit={mark || on === i || on === undefined ? (side === 'fin' ? r.wagons.length - 1 : 0) : null} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-export default function Explain({ data, intro, onDone }) {
+// Une boîte de 10 bien pleine, et les autres à côté : 13, c'est 10 et encore 3.
+export function Dix({ emoji, units = 0, lit = 0, big }) {
+  const objs = (from, count) => Array.from({ length: count }, (_, i) => (
+    <span key={i} className={`gs-dix-obj ${from + i < lit ? 'lit' : ''}`}>{emoji}</span>
+  ));
+  return (
+    <>
+      <div className="gs-dix">
+        <div className={`gs-dix-box ${lit >= 10 ? 'lit' : ''}`}>{objs(0, 10)}</div>
+        {units > 0 && <div className="gs-dix-box more">{objs(10, units)}</div>}
+      </div>
+      {big && <span className="gs-ex-num big">{big}</span>}
+    </>
+  );
+}
+
+const VIEWS = { dix: Dix, train: Train, trains: Trains, count: Count, compare: Compare, words: Words, clap: Clap, strip: Strip };
+
+// onLit : pour un indice sans dessin, le wagon à allumer dans le jeu lui-même.
+export default function Explain({ data, intro, onDone, onLit }) {
   const steps = intro ? [{ ...data.steps[0], say: `${intro} ${data.steps[0].say}` }, ...data.steps.slice(1)] : data.steps;
   const [at, setAt] = useState(0);
 
   // Une seule fois à l'affichage ; pour rejouer, on change la « key ».
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => speakSteps(steps, { onStep: setAt, onDone }), []);
+  useEffect(() => {
+    const onStep = (i) => {
+      setAt(i);
+      onLit?.(steps[i].lit ?? null);
+    };
+    return speakSteps(steps, { onStep, onDone });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const View = VIEWS[data.view];
   if (!View) return null;

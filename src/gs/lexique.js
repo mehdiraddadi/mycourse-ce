@@ -129,7 +129,38 @@ const upper = (t) => t.toLocaleUpperCase('fr-FR');
 export function marquerDebut(m, letters = m.son === 'ch' ? 2 : 1) {
   return { emoji: m.emoji, mark: upper(m.mot.slice(0, letters)), after: upper(m.mot.slice(letters)) };
 }
-export function marquerRime(m) {
-  const at = m.mot.search(/(eau|ettes?|ain|in|on|ot|it|is|ie|at|o|a)$/);
-  return { emoji: m.emoji, before: upper(m.mot.slice(0, at)), mark: upper(m.mot.slice(at)) };
+const debutRime = (mot) => mot.search(/(eau|ettes?|ain|in|on|ot|it|is|ie|at|o|a)$/);
+
+// Le mot en petit train : un wagon par morceau. Dans le wagon à écouter, la partie entendue est à part (mark).
+export function wagonsRime(m) {
+  const { ecrits } = morceaux(m.mot);
+  const last = ecrits.at(-1);
+  const at = last.length - (m.mot.length - debutRime(m.mot));
+  return [...ecrits.slice(0, -1).map((t) => ({ text: upper(t) })), { before: upper(last.slice(0, at)), mark: upper(last.slice(at)) }];
 }
+export function wagonsDebut(m, letters = m.son === 'ch' ? 2 : 1) {
+  const [first, ...rest] = morceaux(m.mot).ecrits;
+  return [{ mark: upper(first.slice(0, letters)), after: upper(first.slice(letters)) }, ...rest.map((t) => ({ text: upper(t) }))];
+}
+
+// Le son de la rime, dit tout seul par la voix (« in » serait parfois lu à l'anglaise).
+export const RIMES_DITES = { in: 'hein', ette: 'ète' };
+
+// Les voyageurs du petit train.
+export const ANIMAUX = [
+  ['🐱', 'le chat'], ['🐶', 'le chien'], ['🐰', 'le lapin'], ['🐮', 'la vache'], ['🐷', 'le cochon'], ['🐸', 'la grenouille'],
+  ['🦊', 'le renard'], ['🐻', 'l’ours'], ['🦁', 'le lion'], ['🐵', 'le singe'], ['🐔', 'la poule'], ['🐼', 'le panda'],
+].map(([emoji, nom]) => ({ emoji, nom }));
+
+// Des histoires en trois images, toujours dans le même sens (pas de jour et nuit : ça recommence sans fin).
+export const HISTOIRES = [
+  [['🥚', 'l’œuf'], ['🐣', 'le poussin'], ['🐔', 'la poule']],
+  [['🌱', 'la petite pousse'], ['🌿', 'la plante'], ['🌳', 'le grand arbre']],
+  [['👶', 'le bébé'], ['🧒', 'l’enfant'], ['🧑', 'l’adulte']],
+  [['🌾', 'le blé'], ['🍞', 'le pain'], ['🥪', 'le sandwich']],
+  [['🌸', 'la fleur'], ['🍎', 'la pomme'], ['🥧', 'la tarte']],
+  [['⏰', 'le réveil'], ['🥣', 'le petit déjeuner'], ['🏫', 'l’école']],
+  [['☁️', 'le nuage'], ['🌧️', 'la pluie'], ['🌈', 'l’arc-en-ciel']],
+  [['🧱', 'les briques'], ['🏗️', 'le chantier'], ['🏠', 'la maison']],
+  [['🌨️', 'la neige'], ['⛄', 'le bonhomme de neige'], ['💧', 'la flaque d’eau']],
+].map((h) => h.map(([emoji, nom]) => ({ emoji, nom })));

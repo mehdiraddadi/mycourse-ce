@@ -1092,6 +1092,37 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 }
 .gs-ex-strip span.lit { background: var(--ok); color: #fff; animation: pop 0.4s both; }
 
+/* Grande section : le petit train (début et fin) */
+.gs-train { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.5vw, 10px); max-width: 100%; }
+.gs-loco { font-size: clamp(2.4rem, 12vw, 4.4rem); line-height: 1; }
+.gs-wagon {
+  display: grid; place-items: center; min-width: clamp(56px, 17vw, 120px); min-height: clamp(64px, 18vw, 120px); padding: 6px clamp(4px, 1.5vw, 14px);
+  border: 4px solid var(--line); border-bottom-width: 10px; border-radius: 16px 16px 22px 22px; background: var(--card); color: inherit;
+  transition: transform 0.2s, background 0.2s, border-color 0.2s;
+}
+.gs-wagon-emoji { font-size: clamp(2rem, 10vw, 4rem); line-height: 1; }
+.gs-wagon-text { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: clamp(1.1rem, 5vw, 2.2rem); }
+.gs-wagon-text em { font-style: normal; }
+.gs-wagon-text em.on { color: var(--primary); text-decoration: underline; text-underline-offset: 0.15em; }
+.gs-wagon.lit { background: var(--mid-soft); border-color: var(--mid); transform: translateY(-6px) scale(1.06); }
+.gs-wagon.right { background: var(--ok-soft); border-color: var(--ok); }
+.gs-wagon.wrong { background: var(--ko-soft); border-color: var(--ko); opacity: 0.55; }
+.gs-train.small .gs-loco { font-size: 1.9rem; }
+.gs-train.small .gs-wagon { min-width: 48px; min-height: 50px; border-width: 3px; border-bottom-width: 7px; }
+.gs-train.small .gs-wagon-text { font-size: clamp(0.95rem, 4vw, 1.5rem); }
+.gs-ex-trains { display: flex; flex-direction: column; gap: 16px; max-width: 100%; }
+.gs-ex-train { display: flex; align-items: center; gap: 10px; }
+.gs-ex-train .gs-ex-emoji { font-size: 2.8rem; }
+.gs-dix { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+.gs-dix-box {
+  display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 8px;
+  border: 4px solid var(--primary); border-radius: 18px;
+}
+.gs-dix-box.more { border: 4px dashed var(--line); }
+.gs-dix-obj { font-size: clamp(1.6rem, 7vw, 2.4rem); line-height: 1; padding: 4px; border-radius: 12px; }
+.gs-dix-obj.lit { background: var(--ok-soft); }
+.gs-show-emoji.lit { box-shadow: 0 0 0 5px var(--mid); }
+
 /* Parent : choix de la classe */
 .class-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 6px 0 12px; }
 .class-option {

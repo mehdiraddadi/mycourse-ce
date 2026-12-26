@@ -120,6 +120,16 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Code** : `hint`, `explain`, `good`, `notion` dans `src/gs/programme.js`, dessins dans `src/gs/Explain.jsx`, `speakSteps` dans `speech.js`.
   Le CP partage les mêmes jeux mais n'a pas (encore) d'explications : il fonctionne comme avant.
 
+### 26/12/2026 : grande section, « avant, après, début, fin » et compter jusqu'à 20
+- **Pourquoi** : l'enfant ne comprenait pas « commence », « finit », « avant », « après », donc pas les rimes ; et il compte seulement jusqu'à 10.
+- **Domaine « Avant, après, début, fin »** (4 jeux) : le petit train, l'histoire dans l'ordre, le début et la fin du mot, pareil ou pas pareil.
+- **« Les rimes » et « Le son du début »** : le mot est montré en petit train, le wagon à écouter s'allume.
+- **Domaine « Compter jusqu'à 20 »** (5 jeux) : la suite, dix et encore, reconnaître, compter, le nombre caché. Paliers : 13, 16, 20.
+  « Jusqu'à 20 » y a été déplacé (même identifiant `gs-compter-20`, les étoiles restent).
+- **Leçons animées** au début de ces 9 jeux, à revoir avec 🎓. Montrées d'elles-mêmes tant que la dernière séance n'a pas 3 étoiles, et à chaque palier.
+- **Travail du jour** : `after` sur un jeu = proposé seulement après 2 étoiles au jeu cité. Tous les jeux restent ouverts dans les menus.
+- **Code** : `src/gs/Train.jsx`, `lesson` et `after` dans `src/lib/parcours.js`, consignes en étapes (`ask`) dans `src/gs/programme.js`.
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { sfx } from '../lib/sfx.js';
 import { speak } from '../lib/speech.js';
 import { pick } from '../lib/random.js';
-import Explain from './Explain.jsx';
+import Explain, { Dix } from './Explain.jsx';
+import Train from './Train.jsx';
 
 const BRAVO = ['Bravo !', 'Super !', 'Oui, c’est ça !', 'Génial !', 'Bien joué !'];
 
@@ -35,11 +36,12 @@ function lastError(q) {
 }
 
 // En haut du jeu : l'indice s'il est demandé (à la place de l'image s'il a son propre dessin).
-function Top({ q, hint }) {
+// lit : le wagon (ou le mot) allumé pendant que Piou parle.
+function Top({ q, hint, lit, onLit }) {
   return (
     <>
-      {hint && <Explain key={hint.run} data={q.hint} intro={hint.intro} />}
-      {!(hint && q.hint.view) && <Show show={q.show} />}
+      {hint && <Explain key={hint.run} data={q.hint} intro={hint.intro} onLit={q.hint.view ? undefined : onLit} onDone={() => onLit?.(null)} />}
+      {!(hint && q.hint.view) && <Show show={q.show} lit={lit} />}
     </>
   );
 }
@@ -73,7 +75,7 @@ function Base10({ tens, units }) {
 }
 
 // Ce que l'enfant regarde au-dessus des réponses (image, nombre, groupe…).
-function Show({ show }) {
+function Show({ show, lit }) {
   if (!show) return null;
   return (
     <div className="gs-show">
@@ -83,6 +85,11 @@ function Show({ show }) {
           {show.ear && <span className="gs-ear" aria-hidden="true">👂</span>}
         </button>
       )}
+      {show.pair?.map((m, i) => (
+        <button key={m.mot} type="button" className={`gs-show-emoji ${lit === i ? 'lit' : ''}`} onClick={() => speak(m.mot, { slower: true })} aria-label={m.mot}>{m.emoji}</button>
+      ))}
+      {show.dix && <div className="gs-explain"><Dix {...show.dix} /></div>}
+      {show.wagons && <Train wagons={show.wagons} lit={lit} mark={show.mark} />}
       {show.text && <span className={`gs-show-text ${show.long ? 'long' : ''}`}>{show.text}</span>}
       {show.base10 && <Base10 {...show.base10} />}
       {show.parts && <span className="gs-show-text word"><Word parts={show.parts} /></span>}
@@ -107,8 +114,8 @@ function CardFace({ option }) {
   return <span className={`gs-card-text ${option.small ? 'small' : ''} ${option.word ? 'word' : !option.small && String(option.text).length > 2 ? 'mid' : ''}`}>{option.text}</span>;
 }
 
-// Touche la bonne image (lettres, nombres, images, groupes d'objets).
-export function PickGame({ q, onResult, hint, onHint }) {
+// Touche la bonne image (lettres, nombres, images, groupes d'objets). q.train : les cartes sont les wagons d'un train.
+export function PickGame({ q, onResult, hint, onHint, lit, onLit }) {
   const [wrong, setWrong] = useState([]);
   const [errors, setErrors] = useState(0);
   const [state, setState] = useState('ask'); // ask | good | reveal
@@ -133,19 +140,20 @@ export function PickGame({ q, onResult, hint, onHint }) {
     }
   }
 
+  const cardClass = (i) => (state !== 'ask' && i === q.answer ? 'right' : wrong.includes(i) ? 'wrong' : '');
+
   return (
     <>
-      <Top q={q} hint={hint} />
-      <div className={`gs-cards n${q.options.length} ${q.options.some((o) => o.group) ? 'groups' : ''} ${q.options.some((o) => o.word && !o.emoji) ? 'words' : ''}`}>
+      <Top q={q} hint={hint} lit={lit} onLit={onLit} />
+      {q.train ? <Train wagons={q.options} lit={lit} onTap={choose} cls={cardClass} /> : <div className={`gs-cards n${q.options.length} ${q.options.some((o) => o.group) ? 'groups' : ''} ${q.options.some((o) => o.word && !o.emoji) ? 'words' : ''}`}>
         {q.options.map((o, i) => {
-          const cls = state !== 'ask' && i === q.answer ? 'right' : wrong.includes(i) ? 'wrong' : '';
           return (
-            <button key={i} type="button" className={`gs-card ${cls}`} style={{ '--i': i }} onClick={() => choose(i)} aria-label={o.word ?? o.text ?? String(o.group?.n ?? '')}>
+            <button key={i} type="button" className={`gs-card ${cardClass(i)}`} style={{ '--i': i }} onClick={() => choose(i)} aria-label={o.word ?? o.text ?? String(o.group?.n ?? '')}>
               <CardFace option={o} />
             </button>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }

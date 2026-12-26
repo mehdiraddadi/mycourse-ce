@@ -2,6 +2,8 @@
 // enregistrer les étoiles, choisir le travail du jour.
 //   key     : où ranger les résultats dans la progression de l'enfant (progress.gs, progress.cp).
 //   domains : [{ id, title, emoji, color, modules: [{ id, title, emoji, make(stage, ctx), ready?(ctx) }] }]
+//   after   : (facultatif) le jeu à réussir (2 étoiles) avant que celui-ci soit proposé en travail du jour.
+//   lesson  : (facultatif) lesson(stage) donne une petite leçon animée (voir gs/Explain.jsx), montrée avant les questions.
 //   ready   : faux tant que le jeu n'a pas assez de matière (ex. : pas assez de sons appris).
 import { starsFor } from './storage.js';
 
@@ -51,6 +53,12 @@ export function createParcours({ key, name, domains, sessionLength, written = fa
     });
   }
 
+  // La leçon du jeu. auto : montrée d'elle-même au début, quand l'enfant change de palier ou n'a pas encore tout réussi.
+  function lesson(module, prev) {
+    const data = module.lesson?.(stageFor(prev));
+    return data ? { data, auto: (prev?.lastStars ?? 0) < 3 || [1, 3].includes(prev.wins) } : null;
+  }
+
   function record(progress, moduleId, answers) {
     const ok = answers.filter((a) => a.ok).length;
     const total = answers.length;
@@ -77,7 +85,9 @@ export function createParcours({ key, name, domains, sessionLength, written = fa
   // et dedans le jeu le moins réussi.
   function daily(progress, ctx) {
     const lastDate = (domain) => modules.filter((m) => m.domain === domain).map((m) => result(progress, m.id)?.date ?? '').sort().at(-1);
-    const open = modules.filter((m) => isReady(m, ctx));
+    const ready = modules.filter((m) => isReady(m, ctx));
+    const prepared = ready.filter((m) => !m.after || (result(progress, m.after)?.stars ?? 0) >= 2);
+    const open = prepared.length ? prepared : ready;
     const domainIds = domains.map((d) => d.id).filter((id) => open.some((m) => m.domain === id));
     const domain = domainIds.sort((a, b) => lastDate(a).localeCompare(lastDate(b)))[0];
     const score = (m) => (result(progress, m.id)?.stars ?? 0) * 10 + (result(progress, m.id)?.attempts ?? 0);
@@ -91,5 +101,5 @@ export function createParcours({ key, name, domains, sessionLength, written = fa
 
   const totalStars = (progress) => Object.values(progress?.[key] ?? {}).reduce((sum, r) => sum + (r?.stars ?? 0), 0);
 
-  return { key, name, domains, modules, sessionLength, written, result, isReady, build, retries, record, daily, doneToday, totalStars };
+  return { key, name, domains, modules, sessionLength, written, result, isReady, build, lesson, retries, record, daily, doneToday, totalStars };
 }
