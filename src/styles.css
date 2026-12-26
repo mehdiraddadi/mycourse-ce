@@ -1179,6 +1179,25 @@ h1, h2, h3, h4 { font-family: 'Fredoka', 'Andika', sans-serif; font-weight: 600;
 /* Espace admin : tableau des parents */
 .screen.admin { max-width: 1100px; }
 .admin-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 16px; }
+.admin-error { position: sticky; top: 8px; z-index: 5; }
+.prog-item { border: 2px solid var(--line); border-radius: 16px; background: #fff; padding: 10px 12px; margin-bottom: 10px; }
+.prog-item.hidden { background: #f6f2ea; border-style: dashed; }
+.prog-item.hidden .prog-name { opacity: 0.55; }
+.prog-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.prog-name { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; border: none; background: none; padding: 4px 0; font: inherit; color: inherit; }
+.prog-name .emoji { font-size: 1.6rem; line-height: 1; }
+.prog-name strong { display: block; }
+.prog-name small { color: var(--muted); }
+.prog-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.prog-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.prog-modules { margin-top: 12px; padding-top: 4px; border-top: 2px solid var(--line); }
+.prog-modules h4 { margin: 14px 0 8px; }
+.prog-edit { display: grid; gap: 8px; margin-top: 12px; }
+.prog-edit label { font-weight: 600; font-size: 0.95rem; }
+.prog-edit input, .prog-edit textarea { font: inherit; font-size: 1rem; padding: 10px 12px; border: 3px solid var(--line); border-radius: 14px; width: 100%; background: #fff; }
+.prog-edit textarea { resize: vertical; }
+.prog-edit .hint { margin: 4px 0; }
+.prog-edit .emoji-input { max-width: 110px; }
 .admin-back { margin-bottom: 14px; }
 .admin-table-card .admin-head h3 { margin: 0; }
 .admin-filters { display: flex; flex-wrap: wrap; gap: 8px; }

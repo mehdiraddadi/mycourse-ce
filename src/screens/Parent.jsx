@@ -507,6 +507,14 @@ function GamesProgress({ parcours, progress }) {
   return (
     <section className="card">
       <h3>{parcours.name}</h3>
+      <GamesList parcours={parcours} progress={progress} />
+    </section>
+  );
+}
+
+function GamesList({ parcours, progress }) {
+  return (
+    <>
       <p className="muted small">Chaque jeu est une séance de {parcours.sessionLength} questions lues par Piou. Les étoiles comptent les réponses trouvées du premier coup ; le jeu devient plus difficile quand l’enfant gagne 3 étoiles.</p>
       {parcours.domains.map((d) => (
         <div key={d.id}>
@@ -528,7 +536,7 @@ function GamesProgress({ parcours, progress }) {
           </ul>
         </div>
       ))}
-    </section>
+    </>
   );
 }
 
@@ -977,17 +985,26 @@ function WeekReview({ child, record, onBack, onSaved, onDeleted }) {
   );
 }
 
-// Le programme de la classe : le parent lit les cours et suit les examens de chaque enfant.
+// Le programme de la classe de l'enfant choisi : les cours et les examens (CE1, CM), ou les jeux (grande section, CP :
+// le serveur n'a pas de cours pour eux, il répondrait avec ceux du CE1).
 function Programme({ kids }) {
   const [childId, setChildId] = useState((kids.find((c) => !PARCOURS[c.level]) ?? kids[0])?.id);
   const [data, setData] = useState(null);
+  const kid = kids.find((c) => c.id === childId);
+  const parcours = PARCOURS[kid?.level];
   useEffect(() => {
-    api('home', { childId }).then(setData).catch(() => setData({ subjects: [] }));
-  }, [childId]);
+    setData(null);
+    if (parcours) return undefined;
+    let current = true; // on ignore la réponse si le parent a déjà choisi un autre enfant
+    api('home', { childId }).then((d) => current && setData(d)).catch(() => current && setData({ subjects: [] }));
+    return () => {
+      current = false;
+    };
+  }, [childId, parcours, kid?.level]);
   return (
     <section className="c-section">
-      <h2 className="c-section-title">📚 Le programme{data?.className ? ` de ${data.className}` : ''}</h2>
-      <p className="muted small">Ouvre une matière pour lire les cours et voir les examens{kids.length ? '' : ' (ajoute un enfant pour suivre ses résultats)'}.</p>
+      <h2 className="c-section-title">📚 Le programme de {parcours ? parcours.name : className(kid?.level)}</h2>
+      {!parcours && <p className="muted small">Ouvre une matière pour lire les cours et voir les examens{kids.length ? '' : ' (ajoute un enfant pour suivre ses résultats)'}.</p>}
       {kids.length > 1 && (
         <div className="c-chips">
           {kids.map((c) => (
@@ -995,9 +1012,13 @@ function Programme({ kids }) {
           ))}
         </div>
       )}
-      <div className="c-subject-grid">
-        {(data?.subjects ?? []).map((s, i) => <SubjectCard key={s.id} subject={s} index={i} childId={childId} />)}
-      </div>
+      {parcours ? (
+        <div className="card"><GamesList parcours={parcours} progress={normalizeProgress(kid.progress)} /></div>
+      ) : (
+        <div className="c-subject-grid">
+          {(data?.subjects ?? []).map((s, i) => <SubjectCard key={s.id} subject={s} index={i} childId={childId} />)}
+        </div>
+      )}
     </section>
   );
 }

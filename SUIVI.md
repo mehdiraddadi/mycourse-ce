@@ -129,6 +129,18 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Leçons animées** au début de ces 9 jeux, à revoir avec 🎓. Montrées d'elles-mêmes tant que la dernière séance n'a pas 3 étoiles, et à chaque palier.
 - **Travail du jour** : `after` sur un jeu = proposé seulement après 2 étoiles au jeu cité. Tous les jeux restent ouverts dans les menus.
 - **Code** : `src/gs/Train.jsx`, `lesson` et `after` dans `src/lib/parcours.js`, consignes en étapes (`ask`) dans `src/gs/programme.js`.
+- **Espace parent, « Le programme »** : suivait toujours le CE1 pour un enfant en grande section ou en CP ; montre maintenant ses jeux et ses étoiles.
+
+### 26/12/2026 (suite) : programme modifiable dans l'admin (étape 1)
+- **Admin → onglet « Programme »**, pour CE1, CM1 et CM2 : masquer, renommer, changer l'emoji et l'ordre des matières et des modules,
+  modifier la consigne donnée à l'IA, refaire un cours (IA, confirmé à chaque fois), revenir à l'original. Valable pour toutes les familles.
+- **Base dans le code, changements en base** : `server/api/programme_admin.php`, table `pe_programme_changes` créée toute seule.
+  `programme_original()` = le code, `programme()` = avec les changements, `visible_programme()` = ce que voient les familles.
+- **Masquer** garde examens, notes et XP ; les examens prêts du module attendent qu'il soit réaffiché.
+- **Cours refait** : les anciens examens n'affichent plus le titre des parties (la numérotation a pu changer).
+- **Limite** : « Évaluation sur un thème » et les semaines ont leur propre liste de matières, qui ne suit pas ces changements.
+- **Un nouveau fichier PHP** doit être ajouté dans `Dockerfile` et `deploy.sh` (listes de fichiers).
+- **Reste l'étape 2** : ajouter des matières et des modules.
 
 ## Prochaine étape : déployer sur IONOS
 

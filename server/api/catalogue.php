@@ -458,10 +458,12 @@ function next_difficulty(array $scores): string
 // Cours et examens
 // ---------------------------------------------------------------------------
 
+// Un module masqué par l'admin (ou dans une matière masquée) n'est plus proposé ; ses examens passés restent lisibles.
 function module_or_404(mixed $id): array
 {
     $mod = is_string($id) ? find_module($id) : null;
     if (!$mod) fail(404, 'Module introuvable.');
+    if ($mod['hidden']) fail(404, 'Ce module n’est plus proposé.');
     return $mod;
 }
 
@@ -481,22 +483,22 @@ function stored_course(PDO $db, string $moduleId): ?array
     return $row ? json_decode($row['data'], true) : null;
 }
 
-// Le cours est rédigé une seule fois, puis gardé pour tous les enfants.
-function ensure_course(PDO $db, array $mod): array
+// Le cours est rédigé une seule fois, puis gardé pour tous les enfants. $redo : l'admin demande un nouveau cours.
+function ensure_course(PDO $db, array $mod, bool $redo = false): array
 {
-    $course = stored_course($db, $mod['id']);
+    $course = $redo ? null : stored_course($db, $mod['id']);
     if ($course) return $course;
     set_time_limit(900);
     $lock = 'pe_course_' . $mod['id'];
     $db->query("SELECT GET_LOCK(" . $db->quote($lock) . ", 600)");
     try {
-        $course = stored_course($db, $mod['id']); // un autre appareil vient peut-être de le rédiger
+        $course = $redo ? null : stored_course($db, $mod['id']); // un autre appareil vient peut-être de le rédiger
         if ($course) return $course;
         $request = "Matière : {$mod['subjectTitle']}\nModule : {$mod['title']}\nContenu à couvrir : {$mod['description']}\n";
         $request .= subject_rules($mod);
         if ($mod['format'] === 'dictee') $request .= "Ce module prépare à la dictée : le cours présente les mots ou les règles à connaître.\n";
         $course = clean_course(claude_json(course_system_prompt($mod['class']), [['type' => 'text', 'text' => $request . "Écris le cours."]], course_schema(), 'high'));
-        $db->prepare("INSERT INTO pe_courses (module_id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
+        $db->prepare("INSERT INTO pe_courses (module_id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = NOW()")
             ->execute([$mod['id'], json_encode($course, JSON_UNESCAPED_UNICODE)]);
         return $course;
     } finally {
@@ -567,7 +569,7 @@ function public_exam(array $row, bool $withAnswers): array
             return $q;
         }, $questions);
     }
-    $course = $mod ? stored_course(db(), $mod['id']) : null;
+    $course = $mod ? course_of_exam(db(), $row) : null;
     return [
         'id' => (int) $row['id'],
         'moduleId' => $row['module_id'],
@@ -586,6 +588,15 @@ function public_exam(array $row, bool $withAnswers): array
         'finishedAt' => $row['finished_at'],
         'courseParts' => $course ? array_column($course['parties'], 'titre') : [],
     ];
+}
+
+// Le cours d'un examen, sauf s'il a été refait depuis : les numéros de parties des questions ne correspondraient plus.
+function course_of_exam(PDO $db, array $row): ?array
+{
+    $q = $db->prepare("SELECT data FROM pe_courses WHERE module_id = ? AND updated_at <= ?");
+    $q->execute([$row['module_id'], $row['created_at']]);
+    $data = $q->fetchColumn();
+    return $data === false ? null : json_decode($data, true);
 }
 
 function exam_summary(array $row): array
@@ -641,12 +652,13 @@ function handle_catalogue(PDO $db, ?array $session, string $action, array $body)
             $subjects = array_map(function ($s) use ($byModule) {
                 $s['modules'] = array_map(fn ($mod) => public_module($mod) + ['stats' => module_stats($byModule[$mod['id']] ?? [])], $s['modules']);
                 return $s;
-            }, programme($class));
+            }, visible_programme($class));
             $out = ['className' => CLASSES[$class]['name'], 'subjects' => $subjects, 'child' => $child ? ['id' => (int) $child['id'], 'firstName' => $child['first_name']] : null];
             if ($child) {
                 $q = $db->prepare("SELECT * FROM pe_exams WHERE child_id = ? AND status = 'ready' ORDER BY id DESC LIMIT 20");
                 $q->execute([$child['id']]);
-                $out['pending'] = array_map('exam_summary', $q->fetchAll());
+                // Les examens prêts d'un module masqué attendent qu'il soit réaffiché.
+                $out['pending'] = array_map('exam_summary', array_values(array_filter($q->fetchAll(), fn ($r) => !(find_module($r['module_id'])['hidden'] ?? false))));
                 $q = $db->prepare("SELECT * FROM pe_exams WHERE child_id = ? AND status = 'done' ORDER BY finished_at DESC LIMIT 5");
                 $q->execute([$child['id']]);
                 $out['recent'] = array_map('exam_summary', $q->fetchAll());

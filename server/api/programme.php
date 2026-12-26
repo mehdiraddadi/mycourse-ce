@@ -12,6 +12,7 @@ function m(string $id, string $group, string $title, string $emoji, string $desc
 
 require_once __DIR__ . '/programme_cm1.php';
 require_once __DIR__ . '/programme_cm2.php';
+require_once __DIR__ . '/programme_admin.php';
 
 // Les classes avec cours, examens et semaines préparés par l'IA. « monde » : le nom de cette matière dans la classe.
 const CLASSES = [
@@ -26,13 +27,26 @@ function is_cm(string $class): bool
     return $class === 'cm1' || $class === 'cm2';
 }
 
-// Grande section et CP n'ont pas ces cours : le parent y voit ceux du CE1, comme avant.
+// Grande section et CP n'ont pas ces cours (l'espace parent montre leurs jeux) : le CE1 sert de valeur par défaut.
 function course_class(?string $level): string
 {
     return isset(CLASSES[$level ?? '']) ? $level : 'ce1';
 }
 
+// Le programme avec les changements de l'admin, y compris ce qui est masqué (voir visible_programme).
 function programme(string $class = 'ce1'): array
+{
+    static $cache = [];
+    static $for = null;
+    $changes = programme_changes();
+    if ($changes !== $for) { // l'admin vient de changer quelque chose
+        $cache = [];
+        $for = $changes;
+    }
+    return $cache[$class] ??= apply_programme_changes(programme_original($class), $class);
+}
+
+function programme_original(string $class): array
 {
     static $cache = [];
     if (isset($cache[$class])) return $cache[$class];
@@ -54,7 +68,7 @@ function find_module(string $id): ?array
     foreach (array_keys(CLASSES) as $class) {
         foreach (programme($class) as $s) {
             foreach ($s['modules'] as $mod) {
-                if ($mod['id'] === $id) return $mod + ['subjectTitle' => $s['title'], 'color' => $s['color']];
+                if ($mod['id'] === $id) return ['hidden' => $mod['hidden'] || $s['hidden'], 'subjectTitle' => $s['title'], 'color' => $s['color']] + $mod;
             }
         }
     }

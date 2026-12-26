@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { navigate } from '../lib/route.js';
 import { PasswordInput } from './Auth.jsx';
 import { TopBar } from './Lessons.jsx';
+import ProgrammeAdmin from './AdminProgramme.jsx';
 
 // Espace admin (#/admin) : sa connexion est gardée à part de celle du parent ou de l'enfant de l'appareil.
 const ADMIN_TOKEN_KEY = 'premier-envol-admin-token';
@@ -31,6 +32,7 @@ export default function AdminApp() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [tab, setTab] = useState('comptes');
   // Recherche, filtre, tri et page du tableau : gardés quand on ouvre puis referme une fiche.
   const [list, setList] = useState({ q: '', status: 'all', sort: 'created-desc', page: 1, size: 10 });
 
@@ -41,22 +43,28 @@ export default function AdminApp() {
     setData(null);
   }, []);
 
-  // Toutes les actions admin renvoient l'état complet à jour.
-  const call = useCallback(async (action, params) => {
+  // Une action admin : ce que répond le serveur, ou null après une erreur (affichée en haut).
+  const request = useCallback(async (action, params) => {
     try {
       const next = await adminApi(action, params);
-      setData(next);
       setError('');
-      return true;
+      return next;
     } catch (e) {
       if (e.status === 401 || e.status === 403) {
         setAdminToken(null);
         setToken(null);
       }
       setError(e.message);
-      return false;
+      return null;
     }
   }, []);
+
+  // Les actions sur les comptes et les réglages renvoient l'état complet à jour.
+  const call = useCallback(async (action, params) => {
+    const next = await request(action, params);
+    if (next) setData(next);
+    return next !== null;
+  }, [request]);
 
   useEffect(() => {
     if (token) call('admin_overview');
@@ -80,8 +88,15 @@ export default function AdminApp() {
       <TopBar title="Espace admin" onBack={() => navigate('/')}>
         <button type="button" className="secondary-btn admin-logout" onClick={logout}>Déconnexion</button>
       </TopBar>
-      {error && <p className="error card">{error}</p>}
-      {!data ? (
+      <div className="c-chips" role="tablist">
+        {[['comptes', '👪 Comptes'], ['programme', '📚 Programme']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`c-chip ${tab === id ? 'on' : ''}`} onClick={() => { setError(''); setTab(id); }}>{label}</button>
+        ))}
+      </div>
+      {error && <p className="error card admin-error" role="alert">{error}</p>}
+      {tab === 'programme' ? (
+        <ProgrammeAdmin request={request} />
+      ) : !data ? (
         <p className="muted">Chargement…</p>
       ) : (
         <AdminContent data={data} call={call} list={list} setList={setList} selectedId={selectedId} setSelectedId={setSelectedId} />

@@ -218,6 +218,17 @@ function handle_admin(PDO $db, ?array $session, string $action, array $body): vo
             respond(admin_overview($db));
         }
 
+        // Le programme : voir programme_admin.php.
+        case 'admin_programme':
+        case 'admin_programme_save':
+        case 'admin_programme_hide':
+        case 'admin_programme_move':
+        case 'admin_programme_restore':
+        case 'admin_programme_order':
+        case 'admin_course_redo':
+            require_admin($session);
+            handle_admin_programme($db, $action, $body);
+
         default:
             fail(400, 'Action inconnue.');
     }

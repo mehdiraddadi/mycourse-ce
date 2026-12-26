@@ -37,6 +37,7 @@ function ensure_schema(PDO $db): void
         ensure_access_column($db);
         ensure_resets_table($db);
         ensure_usage_table($db);
+        ensure_programme_table($db);
         return;
     }
     $db->exec("CREATE TABLE IF NOT EXISTS pe_parents (
@@ -138,6 +139,7 @@ function ensure_schema(PDO $db): void
     ensure_access_column($db);
     ensure_resets_table($db);
     ensure_usage_table($db);
+    ensure_programme_table($db);
 }
 
 // Fin d'accès de chaque parent : NULL = sans limite. Les comptes qui existaient avant
