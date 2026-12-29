@@ -1,5 +1,5 @@
 <?php
-// Programme (CE1, CM1, CM2) : cours (un par module, commun à tous les enfants) et examens (10 questions, par enfant).
+// Programme (CE1, CE2, CM1, CM2) : cours (un par module, commun à tous les enfants) et examens (10 questions, par enfant).
 // Les cours et les examens sont rédigés par Claude, puis vérifiés ici avant d'être enregistrés.
 declare(strict_types=1);
 
@@ -76,9 +76,20 @@ Illustrations possibles (« aucune » si elle n'apporte rien) :
 « legende » : une phrase courte sous l'illustration (peut être vide).
 TXT;
 
-// Ce qui change dans les consignes à partir du CM1 (rien pour le CE1).
+// Ce qui change dans les consignes à partir du CE2 (rien pour le CE1).
 function class_exam_rules(string $class): string
 {
+    if ($class === 'ce2') return <<<TXT
+
+- Les énoncés font 1 à 3 phrases courtes.
+- Respecte les limites du programme de CE2 : nombres entiers jusqu'à 10 000, fractions inférieures ou égales à 1 et de dénominateur 12 au plus,
+  virgule seulement pour les prix. Ni COD, ni COI, ni complément circonstanciel, ni verbes du 2e groupe, ni division posée, ni aire. Pas de notion de CM1.
+- Écris une fraction avec une barre oblique (3/4), un prix avec une virgule (3,50 €).
+- Réponse avec une unité : dis dans l'énoncé dans quelle unité répondre, et accepte le nombre seul et le nombre avec l'unité.
+- Pour comparer avec <, > ou =, utilise « choix ».
+- Problème : « explication » montre le raisonnement étape par étape, avec les calculs.
+- « droite » ne montre que des nombres entiers : pour des fractions ou des prix, utilise un tableau ou rien.
+TXT;
     if (!is_cm($class)) return '';
     $limits = $class === 'cm1'
         ? "nombres entiers jusqu'à 999 999, décimaux jusqu'aux centièmes, fractions de dénominateur\n  20 au plus (ou 100). Pas de notion de CM2."
@@ -97,10 +108,10 @@ function class_exam_rules(string $class): string
 TXT;
 }
 
-// Cours moyen : consignes propres à la matière, ajoutées à la demande (rien pour le CE1, le français et les maths).
+// À partir du CE2 : consignes propres à la matière, ajoutées à la demande (rien pour le CE1, le français et les maths).
 function subject_rules(array $mod): string
 {
-    if (!is_cm($mod['class'])) return '';
+    if ($mod['class'] === 'ce1') return '';
     $facts = "Seulement des faits établis et des chiffres sûrs (arrondis si besoin) ; pas de citation ni de personnage inventés.\n"
         . "L'enfant ne voit ni carte, ni photo, ni schéma : n'écris jamais « regarde la carte » ou « observe le document ». Décris, ou utilise un tableau.\n"
         . "Écris les dates en toutes lettres (« 14 juillet 1789 »), jamais avec des barres obliques.\n";
@@ -109,6 +120,8 @@ function subject_rules(array $mod): string
             . "sans détail violent, sans mise en scène ni question où l'enfant se met à la place d'un bourreau ou d'une victime.\n"
             . "Réponse « courte » : une date, un nom ou un mot du cours, avec toutes ses écritures (« Louis XIV », « Louis 14 »).\n",
         'geographie' => $facts . "Parle des habitants avec respect, sans cliché. Un pays n'est pas un continent.\n",
+        'monde' => $facts . "Une frise peut être un tableau (date, évènement). Les expériences proposées sont sans danger et faisables à la maison avec un adulte, "
+            . "jamais avec une prise électrique. Parle des habitants d'ailleurs et d'autrefois avec respect, sans cliché.\n",
         'sciences' => $facts . "Les expériences proposées sont sans danger et faisables à la maison avec un adulte. Corps humain : vocabulaire scientifique, "
             . "ton rassurant, jamais de remarque sur l'apparence ou le poids.\n",
         'emc' => $facts . "Reste neutre : aucune opinion politique ou religieuse, aucun parti ni élu actuel cité. Pars de situations de la vie d'un élève.\n",
@@ -136,6 +149,14 @@ entièrement traité, et montre l'erreur la plus fréquente. Reste dans les limi
 Écris une fraction avec une barre oblique (3/4), un décimal avec une virgule (4,17), un grand nombre avec une espace (34 605).
 « droite » ne montre que des nombres entiers : pour des fractions ou des décimaux, utilise un tableau ou rien.
 TXT : '';
+    if ($class === 'ce2') $more = <<<TXT
+
+
+Pour le CE2 : explique chaque mot nouveau la première fois. Donne la méthode étape par étape, avec un exemple entièrement traité, et montre
+l'erreur la plus fréquente. Reste dans les limites indiquées dans « Contenu à couvrir ».
+Écris une fraction avec une barre oblique (3/4), un prix avec une virgule (3,50 €).
+« droite » ne montre que des nombres entiers : pour des fractions ou des prix, utilise un tableau ou rien.
+TXT;
     return <<<PROMPT
 Tu écris un cours pour un élève de $name ($age) dans l'appli « Piou », du nom de sa mascotte, un petit oiseau qui accompagne l'enfant.
 $reading

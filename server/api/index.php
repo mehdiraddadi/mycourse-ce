@@ -174,7 +174,7 @@ try {
         }
 
         case 'child_level': {
-            // Grande section, CP, CE1, CM1 ou CM2 : change le programme et les écrans de l'enfant (sa progression est gardée).
+            // Grande section, CP, CE1, CE2, CM1 ou CM2 : change le programme et les écrans de l'enfant (sa progression est gardée).
             $parentId = require_role($session, 'parent');
             $child = child_of_parent($db, $parentId, $body['childId'] ?? 0);
             $db->prepare("UPDATE pe_children SET level = ? WHERE id = ?")
@@ -291,7 +291,7 @@ try {
             respond(['conflict' => true, 'version' => $child['progressUpdatedAt'] ?? 0, 'progress' => $child['progress']]);
         }
 
-        // ----- Programme (CE1, CM1, CM2) : matières, cours, examens -----
+        // ----- Programme (CE1, CE2, CM1, CM2) : matières, cours, examens -----
         case 'home':
         case 'module_get':
         case 'course_get':

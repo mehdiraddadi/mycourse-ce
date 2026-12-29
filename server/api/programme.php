@@ -1,5 +1,5 @@
 <?php
-// Les programmes par classe : matières > rubriques > modules. Ici le CE1 ; le CM1 et le CM2 sont dans programme_cm1.php et programme_cm2.php.
+// Les programmes par classe : matières > rubriques > modules. Ici le CE1 ; les autres classes sont dans programme_ce2.php, programme_cm1.php et programme_cm2.php.
 // Chaque module a un cours et des examens rédigés par Claude (catalogue.php).
 // « description » dit à l'IA ce que le module doit couvrir, au niveau de la classe.
 // format : classique (QCM et réponses courtes) ou dictee (mots / phrases à écrire).
@@ -10,6 +10,7 @@ function m(string $id, string $group, string $title, string $emoji, string $desc
     return compact('id', 'group', 'title', 'emoji', 'description', 'format');
 }
 
+require_once __DIR__ . '/programme_ce2.php';
 require_once __DIR__ . '/programme_cm1.php';
 require_once __DIR__ . '/programme_cm2.php';
 require_once __DIR__ . '/programme_admin.php';
@@ -17,6 +18,7 @@ require_once __DIR__ . '/programme_admin.php';
 // Les classes avec cours, examens et semaines préparés par l'IA. « monde » : le nom de cette matière dans la classe.
 const CLASSES = [
     'ce1' => ['name' => 'CE1', 'age' => '7 ans', 'monde' => 'Questionner le monde'],
+    'ce2' => ['name' => 'CE2', 'age' => '8 ans', 'monde' => 'Questionner le monde'],
     'cm1' => ['name' => 'CM1', 'age' => '9 ans', 'monde' => 'Histoire, géographie et sciences'],
     'cm2' => ['name' => 'CM2', 'age' => '10 ans', 'monde' => 'Histoire, géographie et sciences'],
 ];
@@ -51,6 +53,7 @@ function programme_original(string $class): array
     static $cache = [];
     if (isset($cache[$class])) return $cache[$class];
     $subjects = match ($class) {
+        'ce2' => programme_ce2(),
         'cm1' => programme_cm1(),
         'cm2' => programme_cm2(),
         default => programme_ce1(),

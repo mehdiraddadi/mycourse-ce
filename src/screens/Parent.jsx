@@ -3,7 +3,7 @@ import Piou from '../components/Piou.jsx';
 import { SubjectCard } from '../catalogue/screens.jsx';
 import { week as exampleWeek } from '../data/semaine.js';
 import { api } from '../lib/api.js';
-import { className, isUpper, mondeLabel } from '../lib/classes.js';
+import { className, hasExampleWeek, isUpper, mondeLabel } from '../lib/classes.js';
 import { navigate, withChild } from '../lib/route.js';
 import { currentWeekRecord, nextFriday, preparePhoto } from '../lib/photos.js';
 import { normalizeProgress, settingsOf, skillLevel, weekProgress } from '../lib/storage.js';
@@ -28,6 +28,7 @@ const CLASSES = [
   { id: 'gs', label: 'Grande section', hint: '5 ans, ne lit pas encore : Piou lit tout, réponses en images' },
   { id: 'cp', label: 'CP', hint: '6 ans, apprend à lire : jeux de lecture avec les sons vus en classe, nombres et calcul' },
   { id: 'ce1', label: 'CE1', hint: '7 ans : semaines de révision, programme et évaluations' },
+  { id: 'ce2', label: 'CE2', hint: '8 ans : tout le programme (français, maths, questionner le monde, anglais, EMC, arabe), semaines de révision et évaluations' },
   { id: 'cm1', label: 'CM1', hint: '9 ans : tout le programme (français, maths, histoire, géographie, sciences, anglais, EMC, arabe), semaines de révision et évaluations' },
   { id: 'cm2', label: 'CM2', hint: '10 ans : tout le programme (français, maths, histoire, géographie, sciences, anglais, EMC, arabe), semaines de révision et évaluations' },
 ];
@@ -305,8 +306,8 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
   const progress = weekProgress(allProgress, week.id);
   const current = currentWeekRecord(child.weeks);
   const settings = settingsOf(child);
-  // Au CM, pas de semaine d'exemple : elle est de niveau CE1.
-  const showWeek = !week.example || !isUpper(child.level);
+  // La semaine d'exemple est de niveau CE1 : pas pour les autres classes.
+  const showWeek = !week.example || hasExampleWeek(child.level);
   const missedCount = Object.keys(progress.missed).length;
   const [confirm, setConfirm] = useState(null); // 'reset' | 'delete'
   const [newPassword, setNewPassword] = useState('');
@@ -367,7 +368,7 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
       <section className="card">
         <h3>Évaluations sur un thème</h3>
         <p className="muted small">
-          Choisis un thème ({isUpper(child.level) ? '« les fractions », « le passé composé »' : '« les tables de 3 et 4 », « le son o : o, au, eau »'}…) ou prends des fiches en photo :
+          Choisis un thème ({!hasExampleWeek(child.level) ? '« les fractions », « le passé composé »' : '« les tables de 3 et 4 », « le son o : o, au, eau »'}…) ou prends des fiches en photo :
           l’IA prépare l’évaluation, et si tu veux des leçons et des exercices pour réviser. Tu relis l’évaluation avant que {child.firstName} la voie.
         </p>
         {child.themes?.length > 0 && (
@@ -685,6 +686,13 @@ const THEME_EXAMPLES = {
   arabe: 'Ex. « les lettres de l’alphabet », « les couleurs »',
   autre: 'Décris ce que l’évaluation doit vérifier',
 };
+const THEME_EXAMPLES_CE2 = {
+  ...THEME_EXAMPLES,
+  francais: 'Ex. « l’imparfait », « a / à, et / est », « les accords dans le groupe nominal »',
+  maths: 'Ex. « les nombres jusqu’à 10 000 », « la multiplication posée », « les fractions »',
+  monde: 'Ex. « les chaînes alimentaires », « le circuit électrique », « les continents »',
+  anglais: 'Ex. « se présenter », « les mois et la météo », « ce que je sais faire »',
+};
 const THEME_EXAMPLES_CM = {
   ...THEME_EXAMPLES,
   francais: 'Ex. « le passé composé », « COD et COI », « a / à, ce / se »',
@@ -699,7 +707,7 @@ const THEME_EXAMPLES_CM2 = {
   maths: 'Ex. « l’aire du rectangle », « les nombres décimaux », « additionner des fractions »',
   monde: 'Ex. « la Première Guerre mondiale », « l’Union européenne », « les volcans et les séismes »',
 };
-const themeExamples = (level) => (level === 'cm2' ? THEME_EXAMPLES_CM2 : isUpper(level) ? THEME_EXAMPLES_CM : THEME_EXAMPLES);
+const themeExamples = (level) => ({ ce2: THEME_EXAMPLES_CE2, cm1: THEME_EXAMPLES_CM, cm2: THEME_EXAMPLES_CM2 }[level] ?? THEME_EXAMPLES);
 const THEME_WAIT = [
   'Il lit le thème…',
   'Il repère ce qu’il faut savoir',
@@ -989,7 +997,7 @@ function WeekReview({ child, record, onBack, onSaved, onDeleted }) {
   );
 }
 
-// Le programme de la classe de l'enfant choisi : les cours et les examens (CE1, CM), ou les jeux (grande section, CP :
+// Le programme de la classe de l'enfant choisi : les cours et les examens (CE1, CE2, CM), ou les jeux (grande section, CP :
 // le serveur n'a pas de cours pour eux, il répondrait avec ceux du CE1).
 function Programme({ kids }) {
   const [childId, setChildId] = useState((kids.find((c) => !PARCOURS[c.level]) ?? kids[0])?.id);

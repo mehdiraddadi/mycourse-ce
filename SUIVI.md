@@ -153,6 +153,16 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Code** : `pool` dans `src/lib/parcours.js`, `src/gs/NumbersPicker.jsx`.
 - **Idée pour la suite** : le suivi par nombre (su, à revoir, souvent raté).
 
+### 29/12/2026 (suite) : classe de CE2
+- **Niveau `ce2`** : mêmes écrans que le CE1 (cours, examens, semaines à partir des photos, évaluations sur un thème, admin → Programme).
+- **Programme** : `server/api/programme_ce2.php`, 106 modules : français (29), maths (26), questionner le monde (18), anglais (13), EMC (6), arabe (14). Identifiants préfixés `ce2-`,
+  à ne pas renommer. Français et maths : programmes de 2024 (BO n° 41 du 31/10/2024). Arabe : hors programme officiel.
+- **À faire pour la rentrée 2027** : « Questionner le monde » et l'anglais suivent encore les textes de 2020 ; les programmes de 2026
+  arrivent au CE2 à la rentrée 2027 (nouveaux modules, avec de nouveaux identifiants).
+- **Limites données à l'IA** : entiers jusqu'à 10 000, fractions jusqu'à 1 (dénominateur 12 au plus), virgule seulement pour les prix.
+- **Semaines** : 11 générateurs de plus (`src/lib/generatorsCe2.js`) et 7 du CM1 limités à 10 000. Pas de semaine d'exemple (niveau CE1).
+- **À vérifier** : la vraie IA n'a pas encore été essayée au CE2.
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

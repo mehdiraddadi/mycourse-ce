@@ -36,6 +36,21 @@ const GENERATORS = [
     'times_tables' => 'Tables de multiplication. tables = les tables travaillées (ex. [2, 5, 10]).',
 ];
 
+// En plus au CE2.
+const GENERATORS_CE2 = [
+    'ce2_times_10_100' => 'Multiplier un entier par 10 ou 100. max ignoré.',
+    'ce2_times_tens' => 'Multiplier par un nombre entier de dizaines (7 × 60). max ignoré.',
+    'ce2_times_split' => 'Multiplier un nombre à deux chiffres par un nombre à un chiffre (23 × 4). max ignoré.',
+    'ce2_share_remainder' => 'Partager en parts égales : la part de chacun ou ce qui reste. max ignoré.',
+    'ce2_equal_fractions' => 'Reconnaître deux fractions égales (5/10 = 1/2). max ignoré.',
+    'ce2_compare_fractions' => 'Trouver la plus grande ou la plus petite fraction (même dénominateur ou même numérateur). max ignoré.',
+    'ce2_add_fractions' => 'Additionner ou soustraire deux fractions de même dénominateur. max ignoré.',
+    'ce2_convert_units' => 'Relations entre unités de longueur, de masse et de contenance (3 m = ? cm). max ignoré.',
+    'ce2_perimeter' => 'Le périmètre d’un carré, d’un rectangle ou d’un triangle. max ignoré.',
+    'ce2_money' => 'Additionner deux prix à virgule ou rendre la monnaie. max ignoré.',
+    'ce2_durations' => 'La durée entre deux heures, en minutes. max ignoré.',
+];
+
 // En plus au CM1.
 const GENERATORS_CM = [
     'big_digit_value' => 'Trouver un chiffre (jusqu’aux centaines de mille) dans un grand nombre. max = plus grand nombre, jusqu’à 999999.',
@@ -71,12 +86,17 @@ const GENERATORS_CM2 = [
     'cm2_durations' => 'Convertir des minutes et secondes, ou des heures et minutes. max ignoré.',
 ];
 
+const MAX_CE2 = 10000;
 const MAX_CM1 = 999999;
 const MAX_CM2 = 999999999;
 
-// Les générateurs proposés à l'IA : au CM, ceux du CE1 qui servent encore, et les nouveaux.
+// Les générateurs proposés à l'IA : au CE2, ceux du CE1, quelques-uns du CM1 (nombres jusqu'à 10 000) et les siens ; au CM, ceux du CE1 qui servent encore, et les nouveaux.
 function generators_for(string $class): array
 {
+    if ($class === 'ce2') {
+        $shared = array_intersect_key(GENERATORS_CM, array_flip(['big_digit_value', 'big_words_to_number', 'big_compare', 'big_order', 'add_near_tens', 'times_4_5_8', 'divide_tables']));
+        return GENERATORS + str_replace(['centaines de mille)', '999999.'], ['unités de mille)', MAX_CE2 . '.'], $shared) + GENERATORS_CE2;
+    }
     if (!is_cm($class)) return GENERATORS;
     $list = array_intersect_key(GENERATORS, array_flip(['add_two_numbers', 'sub_two_numbers', 'doubles_halves', 'times_tables'])) + GENERATORS_CM;
     if ($class === 'cm1') return $list;
@@ -150,7 +170,7 @@ function week_system_prompt(string $class = 'ce1'): string
     $reading = is_cm($class)
         ? 'L’enfant lit seul. Il peut aussi faire lire les textes à voix haute par la synthèse vocale du navigateur, en français.'
         : 'L’enfant lit encore lentement : tout est lu à voix haute par la synthèse vocale du navigateur, en français.';
-    $tables = is_cm($class) ? 'times_tables et divide_tables' : 'times_tables';
+    $tables = $class !== 'ce1' ? 'times_tables et divide_tables' : 'times_tables';
     $top = $class === 'cm2' ? '999 999 999' : '999 999';
     $rules = !is_cm($class) ? '' : <<<TXT
 
@@ -160,6 +180,17 @@ function week_system_prompt(string $class = 'ce1'): string
 - Écris une fraction avec une barre oblique (3/4), un décimal avec une virgule (4,17), un grand nombre avec une espace (34 605).
 - Pour un problème, « explain » donne les étapes du raisonnement.
 TXT;
+    if ($class === 'ce2') {
+        $rules = <<<TXT
+
+- Au CE2, les leçons donnent la règle, un exemple traité et une astuce. Grammaire : sujet, verbe et compléments, sans distinguer COD, COI
+  et compléments circonstanciels, sauf si la fiche le fait.
+- number : la réponse est un entier jusqu’à 10 000. Si la réponse est un prix à virgule, une fraction ou un signe, utilise choice.
+- Écris une fraction avec une barre oblique (3/4) et un prix avec une virgule (3,50 €).
+- number_blocks, digit_value, number_to_words, words_to_number, compare_numbers et order_numbers s’arrêtent à 999 : au-delà, prends big_….
+- Pour un problème, « explain » donne les étapes du raisonnement.
+TXT;
+    }
     return <<<PROMPT
 Tu prépares la semaine de révision d’un élève de $name ($age) dans l’appli « Piou ».
 Le parent t’envoie les photos des fiches de la semaine (leçons, mémos de mots, dictées, fiches de maths).
@@ -250,10 +281,11 @@ function generate_week(array $photos, string $evaluationLabel, string $notes, st
         'refusal' => 'L’IA n’a pas pu préparer ce thème. Essaie de le formuler autrement.',
         'max_tokens' => 'Ce thème est trop vaste : essaie un thème plus précis.',
     ]);
-    // Au CM1, les grands nombres s'arrêtent à 999 999, même si l'IA en demande plus.
+    // Au CE2, les nombres s'arrêtent à 10 000, au CM1 à 999 999, même si l'IA en demande plus (ou ne dit rien).
     if ($class !== 'cm2') {
+        $top = $class === 'ce2' ? MAX_CE2 : MAX_CM1;
         foreach (is_array($week['skills'] ?? null) ? $week['skills'] : [] as $i => $sk) {
-            if (isset($sk['generator']['max'])) $week['skills'][$i]['generator']['max'] = min((int) $sk['generator']['max'], MAX_CM1);
+            if (isset($sk['generator']['max'])) $week['skills'][$i]['generator']['max'] = min((int) $sk['generator']['max'] ?: $top, $top);
         }
     }
     return clean_week($week);
@@ -503,7 +535,7 @@ function clean_week(array $week): array
         if (($sk['source'] ?? '') === 'generator') {
             $name = $sk['generator']['name'] ?? '';
             $big = isset(GENERATORS_CM[$name]) || isset(GENERATORS_CM2[$name]);
-            if (!$big && !isset(GENERATORS[$name])) continue;
+            if (!$big && !isset(GENERATORS[$name]) && !isset(GENERATORS_CE2[$name])) continue;
             $max = (int) ($sk['generator']['max'] ?? 0);
             $tables = array_values(array_filter(array_map('intval', is_array($sk['generator']['tables'] ?? null) ? $sk['generator']['tables'] : []), fn ($t) => $t >= 1 && $t <= 10));
             $skills[$id] = $base + ['source' => 'generator', 'generator' => ['name' => $name, 'max' => max(10, min($max ?: ($big ? MAX_CM1 : 999), $big ? MAX_CM2 : 999)), 'tables' => $tables]];

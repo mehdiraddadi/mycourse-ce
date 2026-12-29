@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// Admin : les matières et les modules du CE1, CM1 et CM2. Le serveur (programme_admin.php) garde seulement les changements
+// Admin : les matières et les modules du CE1, CE2, CM1 et CM2. Le serveur (programme_admin.php) garde seulement les changements
 // et renvoie toute la classe après chaque action.
 const TITLE_MAX = 80;
 const PROMPT_MIN = 20;
@@ -38,7 +38,7 @@ export default function ProgrammeAdmin({ request }) {
       <section className="card">
         <p className="hint">Les changements valent tout de suite pour toutes les familles qui ont un enfant dans cette classe. Masquer ne supprime rien : les examens et les notes sont gardés.</p>
         <div className="c-chips" role="radiogroup" aria-label="Classe">
-          {(data?.classes ?? [{ id: 'ce1', name: 'CE1' }, { id: 'cm1', name: 'CM1' }, { id: 'cm2', name: 'CM2' }]).map((c) => (
+          {(data?.classes ?? [{ id: 'ce1', name: 'CE1' }, { id: 'ce2', name: 'CE2' }, { id: 'cm1', name: 'CM1' }, { id: 'cm2', name: 'CM2' }]).map((c) => (
             <button key={c.id} type="button" role="radio" aria-checked={cls === c.id} className={`c-chip ${cls === c.id ? 'on' : ''}`} disabled={busy} onClick={() => setCls(c.id)}>{c.name}</button>
           ))}
         </div>

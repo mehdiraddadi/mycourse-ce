@@ -166,8 +166,8 @@ function ensure_resets_table(PDO $db): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
-// Niveau de chaque enfant : « ce1 » (le parcours d'origine), « cm1 » et « cm2 » (mêmes écrans), « cp » ou « gs » (grande section, non-lecteur).
-const LEVELS = ['gs', 'cp', 'ce1', 'cm1', 'cm2'];
+// Niveau de chaque enfant : « ce1 » (le parcours d'origine), « ce2 », « cm1 » et « cm2 » (mêmes écrans), « cp » ou « gs » (grande section, non-lecteur).
+const LEVELS = ['gs', 'cp', 'ce1', 'ce2', 'cm1', 'cm2'];
 
 function ensure_level_column(PDO $db): void
 {

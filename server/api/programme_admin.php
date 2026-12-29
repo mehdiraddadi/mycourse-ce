@@ -1,5 +1,5 @@
 <?php
-// Le programme (CE1, CM1, CM2) modifiable depuis l'espace admin. La base du programme reste dans programme*.php ;
+// Le programme (CE1, CE2, CM1, CM2) modifiable depuis l'espace admin. La base du programme reste dans programme*.php ;
 // la table pe_programme_changes garde seulement les changements : titre, emoji, consigne pour l'IA, masqué, ordre.
 // L'identifiant d'une matière ou d'un module ne change jamais : c'est lui qui relie les cours, les examens et les notes.
 declare(strict_types=1);

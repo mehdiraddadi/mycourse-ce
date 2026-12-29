@@ -1,4 +1,4 @@
-// Générateurs de questions de maths du CM1, qui servent aussi au CM2 (voir GENERATORS_CM dans server/api/generate.php).
+// Générateurs de questions de maths du CM1, qui servent aussi au CM2 et, pour certains, au CE2 (voir GENERATORS_CM dans server/api/generate.php).
 import { formatNumber, numberToWords } from './numbers.js';
 import { pick, randInt, sample, shuffle } from './random.js';
 
@@ -7,7 +7,8 @@ const clampBig = (max) => Math.max(1000, Math.min(Number(max) || 999999, 9999999
 // Autant de nombres à 4, 5 ou 6 chiffres (sinon presque tous auraient 6 chiffres).
 function bigNumber(max) {
   const m = clampBig(max);
-  const digits = randInt(4, String(m).length);
+  // m - 1 : avec un maximum de 10 000 (CE2), seulement des nombres à 4 chiffres, et pas 10 000 une fois sur deux.
+  const digits = randInt(4, Math.max(4, String(m - 1).length));
   const low = 10 ** (digits - 1);
   return low >= m ? m : randInt(low, Math.min(m, 10 ** digits - 1));
 }
