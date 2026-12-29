@@ -14,6 +14,7 @@ import { TopBar } from './Lessons.jsx';
 import { GS } from '../gs/programme.js';
 import { CP } from '../cp/programme.js';
 import SoundsPicker from '../cp/SoundsPicker.jsx';
+import NumbersPicker from '../gs/NumbersPicker.jsx';
 
 const LEVELS = {
   ok: { label: 'Acquis', className: 'ok' },
@@ -332,6 +333,9 @@ function ChildDetail({ child, aiReady, selectedWeekId, onSelectWeek, onNewWeek, 
 
       {child.level === 'cp' && (
         <SoundsPicker saved={settings.cpSounds} firstName={child.firstName} busy={busy} onSave={(cpSounds) => changeSetting({ cpSounds })} />
+      )}
+      {child.level === 'gs' && (
+        <NumbersPicker saved={settings.gsNumbers} firstName={child.firstName} busy={busy} onSave={(gsNumbers) => changeSetting({ gsNumbers })} />
       )}
       {parcours && <GamesProgress parcours={parcours} progress={allProgress} />}
 

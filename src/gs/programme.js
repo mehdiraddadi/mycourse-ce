@@ -445,9 +445,9 @@ function qChiffre(stage) {
   };
 }
 
-function qCompter(stage, _ctx, { min, maxes }) {
+function qCompter(stage, ctx, { min, maxes }) {
   const max = maxFor(stage, maxes);
-  const n = randInt(min, max);
+  const n = ctx.number ?? randInt(min, max);
   const emoji = pick(OBJETS);
   return {
     key: `compter-${n}-${emoji}`,
@@ -459,7 +459,7 @@ function qCompter(stage, _ctx, { min, maxes }) {
     hint: { view: 'count', emoji, n, steps: [{ say: 'On compte ensemble.' }, ...countSteps(n), { say: 'Alors, combien ?', lit: n }] },
     explain: { view: 'count', emoji, n, digits: true, steps: [{ say: 'Regarde, on compte.' }, ...countSteps(n), { say: `Il y en a ${n} !`, lit: n, big: n }] },
     show: { group: { emoji, n } },
-    ...cards(n, nearNumbers(n, 2, Math.max(1, min - 2), max + 2, 2), (x) => ({ text: String(x) })),
+    ...cards(n, ctx.number ? wrongsFrom(n, ctx.pool) : nearNumbers(n, 2, Math.max(1, min - 2), max + 2, 2), (x) => ({ text: String(x) })),
   };
 }
 
@@ -588,17 +588,29 @@ function qRanger(stage) {
 
 const PALIERS = [[11, 13], [14, 16], [17, 20]];
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const teen = (stage) => randInt(11, PALIERS[stage][1]);
-const numberCards = (n, stage) => cards(n, nearNumbers(n, stage > 0 ? 2 : 1, 10, 20, 2), (x) => ({ text: String(x) }));
+// Les nombres choisis par le parent (espace parent, NumbersPicker), ou null : Piou suit alors les paliers.
+export const NOMBRES_20 = range(11, 20);
+export const chosenNumbers = (saved) => {
+  const list = NOMBRES_20.filter((n) => saved?.includes(n));
+  return list.length ? list : null;
+};
+// Deux mauvaises réponses proches : des nombres plus petits (déjà vus) ou choisis par le parent, jamais un plus grand pas encore appris.
+function wrongsFrom(n, pool) {
+  const near = [...range(10, n - 1), ...pool.filter((x) => x > n)].sort((a, b) => Math.abs(a - n) - Math.abs(b - n)).slice(0, 3);
+  return sample(near.length < 2 ? [...near, 9] : near, 2);
+}
+const teen = (stage, ctx) => ctx.number ?? randInt(11, PALIERS[stage][1]);
+const stripMax = (n, pool) => (pool ? Math.max(n, ...pool) : 20);
+const numberCards = (n, stage, ctx) => cards(n, ctx.number ? wrongsFrom(n, ctx.pool) : nearNumbers(n, stage > 0 ? 2 : 1, 10, 20, 2), (x) => ({ text: String(x) }));
 const listNumbers = (options) => `${options.map((o) => o.text).join('… ')}.`;
 const numberWagons = (from, to, hidden) => range(from, to).map((x) => (x === hidden ? { emoji: '❓' } : { text: String(x) }));
 // La file des nombres, de « from » à « to » : chaque nombre dit s'allume.
 const stripSteps = (from, to, pause = 200) => range(from, to).map((x) => ({ say: String(x), marks: range(1, x), pause }));
 const dixSteps = (n) => [{ say: 'Dans la boîte, il y en a 10.', lit: 10 }, ...range(11, n).map((x) => ({ say: String(x), lit: x }))];
 
-function qSuite(stage) {
-  const n = teen(stage);
-  const c = numberCards(n, stage);
+function qSuite(stage, ctx) {
+  const n = teen(stage, ctx);
+  const c = numberCards(n, stage, ctx);
   const good = `Après ${n - 1}, c'est ${n}.`;
   return {
     key: `suite-${n}`,
@@ -611,18 +623,18 @@ function qSuite(stage) {
     reveal: good,
     notion: 'suite',
     good,
-    hint: { view: 'strip', max: 20, steps: [{ say: 'On compte ensemble.' }, ...stripSteps(n - 5, n - 1), { say: 'Et ensuite ?', marks: range(1, n - 1) }] },
-    explain: { view: 'strip', max: 20, steps: [{ say: 'Écoute, je compte.' }, ...stripSteps(n - 5, n), { say: good, marks: [n - 1, n] }] },
+    hint: { view: 'strip', max: stripMax(n, ctx.pool), steps: [{ say: 'On compte ensemble.' }, ...stripSteps(n - 5, n - 1), { say: 'Et ensuite ?', marks: range(1, n - 1) }] },
+    explain: { view: 'strip', max: stripMax(n, ctx.pool), steps: [{ say: 'Écoute, je compte.' }, ...stripSteps(n - 5, n), { say: good, marks: [n - 1, n] }] },
     show: { wagons: numberWagons(n - 3, n, n) },
     ...c,
   };
 }
 
-function qDixEt(stage) {
-  const n = teen(stage);
+function qDixEt(stage, ctx) {
+  const n = teen(stage, ctx);
   const units = n - 10;
   const emoji = pick(OBJETS);
-  const c = numberCards(n, stage);
+  const c = numberCards(n, stage, ctx);
   const good = `10, et encore ${units}, ça fait ${n}.`;
   return {
     key: `dixet-${n}`,
@@ -638,21 +650,21 @@ function qDixEt(stage) {
   };
 }
 
-function qLire20(stage) {
-  const n = teen(stage);
+function qLire20(stage, ctx) {
+  const n = teen(stage, ctx);
   return {
     key: `nombre20-${n}`,
     game: 'pick',
     say: `Touche le nombre ${n}.`,
     reveal: `${n}, c'est celui-ci.`,
     ...numberHelp(n),
-    ...cards(n, nearNumbers(n, 2, 10, 20, stage > 0 ? 2 : 4), (x) => ({ text: String(x) })),
+    ...cards(n, ctx.number ? wrongsFrom(n, ctx.pool) : nearNumbers(n, 2, 10, 20, stage > 0 ? 2 : 4), (x) => ({ text: String(x) })),
   };
 }
 
-function qCache(stage) {
-  const n = Math.min(teen(stage), 19);
-  const c = numberCards(n, stage);
+function qCache(stage, ctx) {
+  const n = Math.min(teen(stage, ctx), 19);
+  const c = numberCards(n, stage, ctx);
   const good = `${n - 1}, ${n}, ${n + 1} : c'est le ${n} qui était caché.`;
   return {
     key: `cache-${n}`,
@@ -666,49 +678,52 @@ function qCache(stage) {
     reveal: good,
     notion: 'cache',
     good,
-    hint: { view: 'strip', max: 20, steps: [{ say: 'Regarde la file des nombres.' }, { say: `Le nombre caché est juste après ${n - 1}.`, marks: [n - 1] }] },
+    hint: { view: 'strip', max: stripMax(n, ctx.pool), steps: [{ say: 'Regarde la file des nombres.' }, { say: `Le nombre caché est juste après ${n - 1}.`, marks: [n - 1] }] },
     explain: { view: 'train', wagons: numberWagons(n - 1, n + 1), steps: [...range(n - 1, n + 1).map((x, i) => ({ say: String(x), lit: i, pause: 300 })), { say: good, lit: 1 }] },
     show: { wagons: numberWagons(n - 1, n + 1, n) },
     ...c,
   };
 }
 
-// Les leçons de 10 à 20 : chaque palier montre seulement les nouveaux nombres.
+// Les leçons de 10 à 20 : chaque palier montre seulement les nouveaux nombres, ou ceux choisis par le parent (pool).
+const toLearn = (stage, pool) => pool ?? range(...PALIERS[stage]);
+const topOf = (stage, pool) => toLearn(stage, pool).at(-1);
 const LECONS_20 = {
-  suite: (stage) => {
-    const max = PALIERS[stage][1];
+  suite: (stage, pool) => {
+    const max = topOf(stage, pool);
+    const from = pool ? pool[0] - 1 : 10;
     return {
       view: 'strip',
-      max: 20,
+      max: stripMax(max, pool),
       steps: [
         { say: `Tu sais compter jusqu'à 10. Aujourd'hui, on va jusqu'à ${max} !` },
         ...stripSteps(1, max, 100),
         // La deuxième fois, une pause après chaque nombre pour que l'enfant répète.
-        { say: 'Maintenant, répète après moi.', marks: range(1, 10) },
-        ...stripSteps(10, max, 1400),
+        { say: 'Maintenant, répète après moi.', marks: range(1, from) },
+        ...stripSteps(from, max, 1400),
         { say: 'Bravo ! À toi de jouer.', marks: range(1, max) },
       ],
     };
   },
-  dix: (stage) => ({
+  dix: (stage, pool) => ({
     view: 'dix',
     emoji: '🍎',
     steps: [
       { say: 'Voilà une boîte de 10. Elle est pleine.', lit: 10 },
-      ...range(...PALIERS[stage]).map((n) => ({ say: `10, et encore ${n - 10}, ça fait ${n}.`, units: n - 10, lit: n, big: n, pause: 700 })),
-      { say: 'À toi de jouer !', units: PALIERS[stage][1] - 10, lit: PALIERS[stage][1] },
+      ...toLearn(stage, pool).map((n) => ({ say: `10, et encore ${n - 10}, ça fait ${n}.`, units: n - 10, lit: n, big: n, pause: 700 })),
+      { say: 'À toi de jouer !', units: topOf(stage, pool) - 10, lit: topOf(stage, pool) },
     ],
   }),
-  lire: (stage) => ({
+  lire: (stage, pool) => ({
     view: 'dix',
     emoji: '🔵',
     steps: [
       { say: 'Regarde comment on écrit les nombres.', lit: 10, big: 10 },
-      ...range(...PALIERS[stage]).map((n) => ({ say: `${n} : un ${String(n)[0]}, puis un ${String(n)[1]}.`, units: n - 10, lit: n, big: n, pause: 700 })),
+      ...toLearn(stage, pool).map((n) => ({ say: `${n} : un ${String(n)[0]}, puis un ${String(n)[1]}.`, units: n - 10, lit: n, big: n, pause: 700 })),
     ],
   }),
-  compter: (stage) => {
-    const n = PALIERS[stage][1];
+  compter: (stage, pool) => {
+    const n = topOf(stage, pool);
     return {
       view: 'count',
       emoji: '🍓',
@@ -721,17 +736,21 @@ const LECONS_20 = {
       ],
     };
   },
-  cache: () => ({
-    view: 'train',
-    wagons: numberWagons(11, 13, 12),
-    steps: [
-      { say: 'Oh ! Un nombre s’est caché.', lit: 1 },
-      { say: 'Je compte : 11', lit: 0 },
-      { say: '12', lit: 1, wagons: numberWagons(11, 13) },
-      { say: '13', lit: 2, wagons: numberWagons(11, 13) },
-      { say: 'C’était le 12 !', lit: 1, wagons: numberWagons(11, 13) },
-    ],
-  }),
+  cache: (_stage, pool) => {
+    const n = pool ? pool[Math.floor(pool.length / 2)] : 12;
+    const wagons = numberWagons(n - 1, n + 1);
+    return {
+      view: 'train',
+      wagons: numberWagons(n - 1, n + 1, n),
+      steps: [
+        { say: 'Oh ! Un nombre s’est caché.', lit: 1 },
+        { say: `Je compte : ${n - 1}`, lit: 0 },
+        { say: String(n), lit: 1, wagons },
+        { say: String(n + 1), lit: 2, wagons },
+        { say: `C’était le ${n} !`, lit: 1, wagons },
+      ],
+    };
+  },
 };
 
 // Les leçons du petit train.
@@ -796,6 +815,10 @@ const LECONS_REPERES = {
 
 const mod = (id, title, emoji, make, more) => ({ id, title, emoji, make, ...more });
 
+const nombresChoisis = (ctx) => chosenNumbers(ctx?.numbers);
+// Le 20 ne peut pas être caché : il faudrait montrer le 21.
+const nombresACacher = (ctx) => chosenNumbers(ctx?.numbers?.filter((n) => n < 20));
+
 const GS_DOMAINS = [
   {
     id: 'reperes',
@@ -843,11 +866,11 @@ const GS_DOMAINS = [
     emoji: '🌟',
     color: 'bleu',
     modules: [
-      mod('gs-suite-20', 'La suite des nombres', '🎶', qSuite, { lesson: LECONS_20.suite, after: 'gs-compter-10' }),
-      mod('gs-dix-et', 'Dix et encore…', '📦', qDixEt, { lesson: LECONS_20.dix, after: 'gs-suite-20' }),
-      mod('gs-lire-20', 'Je reconnais les nombres', '👀', qLire20, { lesson: LECONS_20.lire, after: 'gs-dix-et' }),
-      mod('gs-compter-20', 'Je compte jusqu’à 20', '🍓', (s, c) => qCompter(s, c, { min: 11, maxes: PALIERS.map((p) => p[1]) }), { lesson: LECONS_20.compter, after: 'gs-suite-20' }),
-      mod('gs-cache-20', 'Le nombre caché', '🙈', qCache, { lesson: LECONS_20.cache, after: 'gs-lire-20' }),
+      mod('gs-suite-20', 'La suite des nombres', '🎶', qSuite, { pool: nombresChoisis, lesson: LECONS_20.suite, after: 'gs-compter-10' }),
+      mod('gs-dix-et', 'Dix et encore…', '📦', qDixEt, { pool: nombresChoisis, lesson: LECONS_20.dix, after: 'gs-suite-20' }),
+      mod('gs-lire-20', 'Je reconnais les nombres', '👀', qLire20, { pool: nombresChoisis, lesson: LECONS_20.lire, after: 'gs-dix-et' }),
+      mod('gs-compter-20', 'Je compte jusqu’à 20', '🍓', (s, c) => qCompter(s, c, { min: 11, maxes: PALIERS.map((p) => p[1]) }), { pool: nombresChoisis, lesson: LECONS_20.compter, after: 'gs-suite-20' }),
+      mod('gs-cache-20', 'Le nombre caché', '🙈', qCache, { pool: nombresACacher, ready: (ctx) => !nombresChoisis(ctx) || Boolean(nombresACacher(ctx)), lesson: LECONS_20.cache, after: 'gs-lire-20' }),
     ],
   },
 ];

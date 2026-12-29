@@ -142,6 +142,17 @@ Journal de ce qui a été fait et de ce qu'il reste à faire. À mettre à jour 
 - **Un nouveau fichier PHP** doit être ajouté dans `Dockerfile` et `deploy.sh` (listes de fichiers).
 - **Reste l'étape 2** : ajouter des matières et des modules.
 
+### 29/12/2026 : grande section, le parent choisit les nombres à apprendre
+- **Pourquoi** : une séance à 3 étoiles suffisait pour passer de 11-13 à 11-16, trois pour aller à 20, sans jamais redescendre.
+- **Espace parent, « Les nombres à apprendre »** : cocher de 11 à 20 (réglage `gsNumbers`). Reste actif jusqu'au prochain changement ;
+  liste vide = Piou choisit, avec les paliers comme avant.
+- **Les 5 jeux de « Compter jusqu'à 20 »** ne demandent que ces nombres, chacun aussi souvent. Mauvaises réponses : plus petites ou choisies.
+  Le niveau ne monte plus tout seul, la leçon revient quand le choix change, un nombre raté est reposé en fin de séance.
+- **« Le nombre caché »** montre aussi le nombre d'après ; il est fermé si seul le 20 est choisi.
+- **Travail du jour** : tant qu'aucun de ces jeux n'a été joué dans la journée, c'est l'un d'eux qui est proposé.
+- **Code** : `pool` dans `src/lib/parcours.js`, `src/gs/NumbersPicker.jsx`.
+- **Idée pour la suite** : le suivi par nombre (su, à revoir, souvent raté).
+
 ## Prochaine étape : déployer sur IONOS
 
 **Option Docker (VPS)** — guide : `README-DOCKER.md`.

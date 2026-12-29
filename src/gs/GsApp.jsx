@@ -28,8 +28,12 @@ export default function GsApp({ parcours, child, onLogout, onExpired }) {
   const [screen, setScreen] = useState({ name: 'home' });
   const [askLogout, setAskLogout] = useState(false);
 
-  // Ce que les jeux doivent savoir de l'enfant : son prénom et, au CP, les sons appris en classe.
-  const ctx = useMemo(() => ({ firstName: child.firstName, sounds: settings.cpSounds }), [child.firstName, settings.cpSounds]);
+  // Ce que les jeux doivent savoir de l'enfant : son prénom, au CP les sons appris en classe,
+  // et en grande section les nombres choisis par le parent.
+  const ctx = useMemo(
+    () => ({ firstName: child.firstName, sounds: settings.cpSounds, numbers: settings.gsNumbers }),
+    [child.firstName, settings.cpSounds, settings.gsNumbers],
+  );
 
   useEffect(() => setSlowVoice(settings.slowVoice), [settings.slowVoice]);
 
@@ -41,7 +45,7 @@ export default function GsApp({ parcours, child, onLogout, onExpired }) {
 
   function start(module) {
     const items = parcours.build(module, parcours.result(latest.current, module.id), ctx);
-    const lesson = parcours.lesson(module, parcours.result(latest.current, module.id));
+    const lesson = parcours.lesson(module, parcours.result(latest.current, module.id), ctx);
     go({ name: 'session', module, items, lesson, run: Date.now(), back: screen.name === 'domain' ? screen : { name: 'home' } });
   }
 
@@ -180,7 +184,7 @@ function DomainScreen({ parcours, ctx, domain, progress, onBack, onStart }) {
               type="button"
               className={`gs-module ${ready ? '' : 'locked'}`} data-color={domain.color}
               style={{ '--i': i }}
-              onClick={() => (ready ? onStart(m) : speak('Ce jeu s’ouvrira quand tu auras appris plus de sons.'))}
+              onClick={() => (ready ? onStart(m) : speak(m.pool ? 'Ce jeu s’ouvrira avec d’autres nombres.' : 'Ce jeu s’ouvrira quand tu auras appris plus de sons.'))}
             >
               <span className="gs-module-emoji" aria-hidden="true">{ready ? m.emoji : '🔒'}</span>
               <Stars n={r?.stars ?? 0} />

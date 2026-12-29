@@ -200,6 +200,15 @@ try {
                 }
                 $clean['cpSounds'] = array_values(array_unique($sounds));
             }
+            // Grande section : les nombres de 11 à 20 choisis par le parent (liste vide : Piou choisit). Même règle.
+            $numbers = $settings['gsNumbers'] ?? json_decode($child['settings'] ?? 'null', true)['gsNumbers'] ?? null;
+            if ($numbers !== null) {
+                if (!is_array($numbers) || count($numbers) > 10) fail(400, 'Réglages invalides.');
+                foreach ($numbers as $n) {
+                    if (!is_int($n) || $n < 11 || $n > 20) fail(400, 'Réglages invalides.');
+                }
+                $clean['gsNumbers'] = array_values(array_unique($numbers));
+            }
             $db->prepare("UPDATE pe_children SET settings = ? WHERE id = ?")
                 ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $child['id']]);
             respond(['ok' => true]);
